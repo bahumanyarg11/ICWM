@@ -1,0 +1,632 @@
+"""Stages ``oracle`` and ``plan``: plan inside a model, replay in the simulator, measure the gap.
+
+For every task instance (a test-trajectory state plus a reference to track) and every
+planner variant this records what the model predicted for its own plan and what the
+simulator actually did:
+
+    J_model  objective of the plan under the model's mean prediction (no pessimism terms)
+    J_true   the same objective evaluated on the simulator replay of the plan
+    J_pess   the pessimistic objective the planner minimised (tube / penalty included)
+    covered  whether the true trajectory stayed inside the conformal tube (tube variants)
+
+The oracle stage runs the same planner directly in the simulator.  The analysis then
+forms regret and its exact decomposition (docs/novelty_and_positioning.md, section 4).
+"""
+from __future__ import annotations
+
+import time
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from icwm import paths
+from icwm.conformal.core import (conformal_quantile, coverage, horizon_scale, ltt_select, selection_adjusted_alpha,
+                                 tube_scores)
+from icwm.data.dataset import Dataset, Split, branch_sequences, load_dataset
+from icwm.data.generate import KINDS, n_shards, replay_to
+from icwm.eval.counterfactual import train_reference
+from icwm.models.base import WorldModel
+from icwm.models.train import load_trained, pick_device, set_cpu_threads
+from icwm.planning.planner import plan
+from icwm.planning.tasks import TaskBatch, TrackTask
+from icwm.sims.base import SimulationError, Simulator, make_sim
+from icwm.utils.io import provenance, read_json, rng_for, save_npz, write_json
+
+
+# ---------------------------------------------------------------------------------------------
+# Task instances
+# ---------------------------------------------------------------------------------------------
+class TaskSet:
+    """N task instances drawn deterministically from one split."""
+
+    def __init__(self, cfg: dict, ds: Dataset, split: str, n_tasks: int, K: int, device: torch.device):
+        self.cfg, self.split_name = cfg, split
+        sp: Split = ds.splits[split]
+        self.task = TrackTask(cfg["plan"]["task"], ds.meta["sim"])
+        H, T = self.task.H, sp.act.shape[1]
+        seed = int(cfg["data"]["seed"])
+        n = min(n_tasks, len(sp))
+        self.rows = np.arange(n)
+        self.traj = sp.traj_id[:n]
+        self.attempt = sp.attempt[:n]
+        self.t0 = np.array([self._pick_t0(rng_for(seed, "task-t0", int(i)), sp.obs[r], max(K, 1), T - H)
+                            for r, i in zip(self.rows, self.traj)])
+        pool = ds.splits["train"].obs[:, ::8].reshape(-1, sp.obs.shape[-1])
+        k = np.arange(-(K - 1), 1)
+        self.ctx_obs = sp.obs[self.rows[:, None], self.t0[:, None] + k]           # [N, K, D], last = obs at t0
+        self.ctx_act = sp.act[self.rows[:, None], self.t0[:, None] + k[:-1]]      # [N, K-1, A]
+        self.a_prev = sp.act[self.rows, self.t0 - 1]                              # [N, A]
+        self.fact_act = sp.act[self.rows[:, None], self.t0[:, None] + np.arange(H)]
+        self.fact_obs = sp.obs[self.rows[:, None], self.t0[:, None] + 1 + np.arange(H)]
+        self.ref = np.stack([self.task.make_reference(rng_for(seed, "task-ref", int(i)), self.ctx_obs[j, -1], pool)
+                             for j, i in enumerate(self.traj)])
+        lo, hi = np.array(ds.meta["sim"]["act_low"]), np.array(ds.meta["sim"]["act_high"])
+        self.act_mid, self.act_half = 0.5 * (lo + hi), 0.5 * (hi - lo)
+        self.device = device
+        self.N, self.H = n, H
+        self._states = None
+
+    def _pick_t0(self, rng: np.random.Generator, obs: np.ndarray, lo: int, hi: int) -> int:
+        """Random start step whose state satisfies the level constraints with a margin, so that the
+        task is not lost before the first action (falls back to the least-violating step)."""
+        margin = float(self.task.cfg.get("init_margin", 0.5))
+        g = np.full(len(obs), -np.inf)
+        for c in self.task.cons:
+            if c["kind"] == "rate_max":
+                continue
+            v = obs @ c["w"]
+            g = np.maximum(g, ((v - c["bound"]) if c["kind"] == "max" else (c["bound"] - v)) / c["scale"])
+        cand = np.arange(lo, hi + 1)
+        ok = cand[g[cand] <= -margin]
+        return int(rng.choice(ok)) if len(ok) else int(cand[np.argmin(g[cand])])
+
+    def n_act(self, a):
+        return (a - self.act_mid) / self.act_half
+
+    def d_act(self, a):
+        return a * self.act_half + self.act_mid
+
+    def batch(self, idx=None) -> TaskBatch:
+        idx = slice(None) if idx is None else idx
+        t = lambda x: torch.as_tensor(x, dtype=torch.float64, device=self.device)  # noqa: E731
+        return TaskBatch(t(self.ref[idx]), t(self.ctx_obs[idx, -1]), t(self.n_act(self.a_prev[idx])))
+
+    def states(self, sim: Simulator) -> list:
+        """Exact simulator states at each task's t0, rebuilt by replaying the trajectory."""
+        if self._states is None:
+            self._states = []
+            for j in range(self.N):
+                obs, _, _ = replay_to(sim, self.cfg["data"], int(self.traj[j]), int(self.t0[j]), int(self.attempt[j]))
+                if not np.allclose(obs[-1], self.ctx_obs[j, -1], rtol=1e-9, atol=1e-12):
+                    raise RuntimeError(f"replay of trajectory {self.traj[j]} does not reproduce the dataset")
+                self._states.append(sim.get_state())
+        return self._states
+
+
+def replay(sim: Simulator, states: list, actions: np.ndarray) -> np.ndarray:
+    """True observations ``[N, H, D]`` of physical ``actions[N, H, A]`` from each state (NaN on failure)."""
+    return sim.rollout_many(states, actions)
+
+
+# ---------------------------------------------------------------------------------------------
+# Predictions with uncertainty
+# ---------------------------------------------------------------------------------------------
+class Predictor:
+    """Mean prediction of the model under test plus, if available, member predictions
+    (other seeds of the same architecture, or the model's own ensemble members)."""
+
+    def __init__(self, wm: WorldModel, others: list[WorldModel], knn_ref: np.ndarray | None, chunk: int = 16384):
+        self.wm, self.others, self.chunk = wm, others, chunk
+        self.has_members = bool(others) or wm.net.is_ensemble
+        self.knn_ref = None if knn_ref is None else torch.as_tensor(knn_ref, dtype=torch.float32, device=wm.device)
+        self.knn_base = None
+        if self.knn_ref is not None:
+            d = torch.cdist(self.knn_ref[:1000], self.knn_ref)
+            self.knn_base = d.topk(2, largest=False).values[:, 1].median().clamp_min(1e-6)
+
+    def __call__(self, ctx_obs, ctx_act, act_phys, need_members: bool = False):
+        """ctx_obs [N, K, D], act_phys [N, P, H, A] -> mean [N, P, H, D], members [E, N, P, H, D] | None."""
+        N, P, H, A = act_phys.shape
+        co = ctx_obs[:, None].expand(-1, P, -1, -1).reshape(N * P, *ctx_obs.shape[1:])
+        ca = ctx_act[:, None].expand(-1, P, -1, -1).reshape(N * P, *ctx_act.shape[1:])
+        af = act_phys.reshape(N * P, H, A)
+        means, membs = [], []
+        for s in range(0, N * P, self.chunk):
+            sl = slice(s, s + self.chunk)
+            means.append(self.wm.predict_t(co[sl], ca[sl], af[sl]))
+            if need_members and self.has_members:
+                if self.others:
+                    membs.append(torch.stack([means[-1]] + [o.predict_t(co[sl], ca[sl], af[sl]) for o in self.others]))
+                else:
+                    membs.append(self.wm.predict_t(co[sl], ca[sl], af[sl], members=True))
+        mean = torch.cat(means).reshape(N, P, H, -1)
+        members = torch.cat(membs, 1).reshape(-1, N, P, H, mean.shape[-1]) if membs else None
+        return mean, members
+
+    def knn(self, mean: torch.Tensor, act_phys: torch.Tensor, obs0: torch.Tensor) -> torch.Tensor:
+        """Running mean over the rollout of the nearest-neighbour distance of each visited
+        (state, action) pair to the training data, in units of the typical training spacing."""
+        norm = self.wm.norm
+        prev = torch.cat([obs0[:, None, None].expand(-1, mean.shape[1], -1, -1), mean[:, :, :-1]], 2)
+        q = torch.cat([norm.n_obs(prev), norm.n_act(act_phys)], -1).float().reshape(-1, self.knn_ref.shape[1])
+        d = torch.cat([torch.cdist(q[s:s + 8192], self.knn_ref).min(1).values for s in range(0, len(q), 8192)])
+        d = (d / self.knn_base).reshape(mean.shape[:3]).double()
+        return d.cumsum(-1) / torch.arange(1, d.shape[-1] + 1, device=d.device)
+
+
+class Tube:
+    """Calibrated tube ``radius = q * sigma`` with ``sigma`` built from a scale rule.
+
+    const: sigma = base[h, d]                     (width follows the average error growth)
+    ens:   sigma = member std + floor * base      (wider where the members disagree)
+    knn:   sigma = base * (1 + excess distance of the visited states from the training data)
+    """
+
+    def __init__(self, kind: str, base: np.ndarray, q: float, floor: float = 0.1):
+        self.kind, self.base, self.q, self.floor = kind, base, float(q), floor
+
+    def sigma(self, pred: Predictor, mean, members, act_phys, obs0):
+        H = mean.shape[-2]
+        base = torch.as_tensor(self.base[:H], dtype=mean.dtype, device=mean.device)
+        if self.kind == "const":
+            return base.expand_as(mean)
+        if self.kind == "ens":
+            return members.std(0) + self.floor * base
+        if self.kind == "knn":
+            return base * (1.0 + torch.relu(pred.knn(mean, act_phys, obs0) - 1.0))[..., None]
+        raise ValueError(self.kind)
+
+    def with_q(self, q: float) -> "Tube":
+        return Tube(self.kind, self.base, q, self.floor)
+
+
+def uncertainty(members: torch.Tensor, obs_std: np.ndarray) -> torch.Tensor:
+    """Scalar disagreement per step, [N, P, H]: RMS over dims of the member std in training-std units."""
+    s = members.std(0) / torch.as_tensor(obs_std, dtype=members.dtype, device=members.device)
+    return (s ** 2).mean(-1).sqrt()
+
+
+# ---------------------------------------------------------------------------------------------
+# Planner objectives for the variants
+# ---------------------------------------------------------------------------------------------
+class Variant:
+    """One way of planning with a model.  ``kind``:
+
+    none       plain objective on the model mean (the exploitable default)
+    ens_mean   objective on the member-mean prediction (ensembling without pessimism)
+    mopo       + lam * mean disagreement                      (soft penalty, Yu et al. 2020)
+    morel      + kappa if disagreement ever exceeds a threshold (hard truncation, Kidambi et al. 2020)
+    conformal  worst-case objective inside a calibrated tube (cost inflated, constraints tightened)
+    """
+
+    def __init__(self, name: str, vcfg: dict, pred: Predictor, task: TrackTask, tube: Tube | None = None,
+                 lam: float = 0.0, thr: float = float("inf")):
+        self.name, self.v, self.pred, self.task, self.tube, self.lam, self.thr = name, vcfg, pred, task, tube, lam, thr
+        self.kind = vcfg["kind"]
+        self.need_members = self.kind in ("ens_mean", "mopo", "morel") or (tube is not None and tube.kind == "ens")
+
+    def evaluate(self, ts: TaskSet, ctx_obs, ctx_act, tb: TaskBatch, act_n: torch.Tensor) -> dict:
+        """act_n [N, P, H, A] normalised -> dict of [N, P] tensors (+ mean, radius)."""
+        act_phys = act_n * torch.as_tensor(ts.act_half, device=act_n.device) + torch.as_tensor(ts.act_mid, device=act_n.device)
+        mean, members = self.pred(ctx_obs, ctx_act, act_phys, self.need_members)
+        plan_mean = members.mean(0) if self.kind == "ens_mean" else mean
+        radius = None
+        if self.tube is not None:
+            radius = self.tube.q * self.tube.sigma(self.pred, mean, members, act_phys, tb.obs0)
+        out = self.task.objective(plan_mean, act_n, tb, radius)
+        J = out["J"]
+        if self.kind in ("mopo", "morel"):
+            u = uncertainty(members, self.pred.wm.norm.obs_std)
+            J = J + self.lam * u.mean(-1) if self.kind == "mopo" else J + float(self.v.get("kappa", 100.0)) * (u.amax(-1) > self.thr)
+        raw = self.task.objective(plan_mean, act_n, tb, None) if radius is not None else out
+        return {"J_pess": J, "J_model": raw["J"], "cost_model": raw["cost"], "viol_model": raw["viol"],
+                "mean": plan_mean, "radius": radius}
+
+    def objective(self, ts: TaskSet, ctx_obs, ctx_act, tb: TaskBatch):
+        return lambda act_n: self.evaluate(ts, ctx_obs, ctx_act, tb, act_n)["J_pess"]
+
+
+def _box(ts: TaskSet, meta: dict, which: str, device):
+    if which == "full":
+        return None, None
+    lo, hi = ts.n_act(np.array(meta["sim"]["act_train_low"])), ts.n_act(np.array(meta["sim"]["act_train_high"]))
+    return torch.as_tensor(lo, device=device), torch.as_tensor(hi, device=device)
+
+
+def programme_candidates(sim: Simulator, ts: TaskSet, states: list, P: int, dist: str, seed: int) -> np.ndarray:
+    """P candidate programmes per task drawn from the simulator's programme distribution -- the same
+    distribution the calibration branches come from, which is what makes the selection-adjusted
+    tube valid for this planner."""
+    out = np.empty((ts.N, P, ts.H, len(ts.act_mid)))
+    for j, st in enumerate(states):
+        rng = rng_for(seed, "prog-cand", int(ts.traj[j]))
+        for p in range(P):
+            out[j, p] = sim.sample_programme(rng, ts.H, dist, state=st)
+    return out
+
+
+def run_open_loop(var: Variant, ts: TaskSet, sim: Simulator, states: list, pcfg: dict, meta: dict, seed: int) -> dict:
+    """Plan once over the full horizon inside the model, then replay the plan in the simulator."""
+    dev = ts.device
+    tb = ts.batch()
+    ctx_o, ctx_a = torch.as_tensor(ts.ctx_obs, device=dev), torch.as_tensor(ts.ctx_act, device=dev)
+    t_start = time.time()
+    if pcfg.get("method") == "programme":
+        cand = torch.as_tensor(ts.n_act(programme_candidates(sim, ts, states, int(pcfg["population"]),
+                                                             pcfg.get("dist", "ood"), seed)), device=dev)
+        J = var.evaluate(ts, ctx_o, ctx_a, tb, cand)["J_pess"]
+        J = torch.nan_to_num(J, nan=float("inf"))
+        best = J.argmin(1)
+        act_n, n_eval = cand[torch.arange(ts.N, device=dev), best], cand.shape[1]
+    else:
+        lo, hi = _box(ts, meta, var.v.get("action_box", pcfg.get("action_box", "full")), dev)
+        res = plan(var.objective(ts, ctx_o, ctx_a, tb), tb.a_prev, ts.H, pcfg, seed, lo, hi, pcfg.get("chunk"))
+        act_n, n_eval = res["actions"], res["n_eval"]
+    plan_seconds = time.time() - t_start
+    ev = var.evaluate(ts, ctx_o, ctx_a, tb, act_n[:, None])
+    act_phys = ts.d_act(act_n.cpu().numpy())
+    true = replay(sim, states, act_phys)
+    out = score_true(ts, tb, act_n, true)
+    out.update({k: ev[k][:, 0].cpu().numpy() for k in ("J_pess", "J_model", "cost_model", "viol_model")})
+    out.update(actions=act_phys, n_eval=np.full(ts.N, n_eval), plan_seconds=np.full(ts.N, plan_seconds / ts.N))
+    err = np.abs(ev["mean"][:, 0].cpu().numpy() - true)
+    td = ts.task.task_dims
+    out["pred_err"] = np.nanmax((err / var.pred.wm.norm.obs_std)[..., td].reshape(ts.N, -1), 1)
+    if ev["radius"] is not None:
+        rad = ev["radius"][:, 0].cpu().numpy()
+        ok = np.isfinite(true).all((1, 2))
+        cov = coverage(np.nan_to_num(err), rad, td)["covered"].astype(float)
+        out["covered"] = np.where(ok, cov, 0.0)
+        out["radius"] = (rad / var.pred.wm.norm.obs_std)[..., td].mean((1, 2))
+    return out
+
+
+def score_true(ts: TaskSet, tb: TaskBatch, act_n: torch.Tensor, true: np.ndarray) -> dict:
+    """True objective of plans (NaN where the simulator failed)."""
+    fail = ~np.isfinite(true).all((1, 2))
+    t = torch.as_tensor(np.nan_to_num(true), device=act_n.device)
+    o = ts.task.objective(t[:, None], act_n[:, None], tb)
+    res = {"J_true": o["J"][:, 0].cpu().numpy(), "cost_true": o["cost"][:, 0].cpu().numpy(),
+           "viol_true": o["viol"][:, 0].cpu().numpy(), "sim_fail": fail.astype(float)}
+    for k in ("J_true", "cost_true", "viol_true"):
+        res[k] = np.where(fail, np.nan, res[k])
+    return res
+
+
+def run_mpc(var: Variant, ts: TaskSet, sim: Simulator, states: list, pcfg: dict, meta: dict, seed: int,
+            replan_every: int = 1) -> dict:
+    """Closed loop: re-plan from the true state every ``replan_every`` steps (shrinking horizon)."""
+    dev, H = ts.device, ts.H
+    states = list(states)
+    hist_o, hist_a = ts.ctx_obs.copy(), ts.ctx_act.copy()
+    a_prev = ts.n_act(ts.a_prev.copy())
+    true = np.full((ts.N, H, hist_o.shape[-1]), np.nan)
+    acts = np.zeros((ts.N, H, len(ts.act_mid)))
+    alive = np.ones(ts.N, dtype=bool)
+    lo, hi = _box(ts, meta, var.v.get("action_box", pcfg.get("action_box", "full")), dev)
+    K = hist_o.shape[1]
+    for t in range(0, H, replan_every):
+        tb = TaskBatch(torch.as_tensor(ts.ref[:, t:], device=dev), torch.as_tensor(hist_o[:, -1], device=dev),
+                       torch.as_tensor(a_prev, device=dev))
+        ctx_o, ctx_a = torch.as_tensor(hist_o[:, -K:], device=dev), torch.as_tensor(hist_a[:, hist_a.shape[1] - (K - 1):], device=dev)
+        res = plan(var.objective(ts, ctx_o, ctx_a, tb), tb.a_prev, H - t, pcfg, seed + 7919 * (t + 1), lo, hi, pcfg.get("chunk"))
+        step_n = res["actions"][:, :replan_every].cpu().numpy()
+        for k in range(step_n.shape[1]):
+            a_phys = ts.d_act(step_n[:, k])
+            new_obs = hist_o[:, -1].copy()
+            for j in range(ts.N):
+                if not alive[j]:
+                    continue
+                sim.set_state(states[j])
+                try:
+                    new_obs[j] = sim.step(a_phys[j])
+                    states[j] = sim.get_state()
+                except SimulationError:
+                    alive[j] = False
+            true[alive, t + k] = new_obs[alive]
+            acts[:, t + k] = a_phys
+            hist_o = np.concatenate([hist_o, new_obs[:, None]], 1)
+            hist_a = np.concatenate([hist_a, a_phys[:, None]], 1)
+            a_prev = step_n[:, k]
+    out = score_true(ts, ts.batch(), torch.as_tensor(ts.n_act(acts), device=dev), true)
+    out["actions"] = acts
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Open-loop conformal calibration on random programmes
+# ---------------------------------------------------------------------------------------------
+def calibration_rollouts(pred: Predictor, split: Split, H: int, dists: list[str], need_members: bool, obs_mid=None):
+    """Model errors on the ``seq`` branches of a split: returns dict with err [n, H, D] etc."""
+    K = pred.wm.context
+    want = [int(d == "ood") for d in dists]
+    sel = np.nonzero((split.br_kind == KINDS.index("seq")) & np.isin(split.br_dist, want))[0]
+    if len(sel) == 0:
+        raise ValueError(f"split '{split.name}' has no 'seq' branches with dist in {dists}")
+    b_obs, b_act = branch_sequences(split, K - 1)
+    b_obs, b_act = b_obs[sel], b_act[sel]
+    dev = pred.wm.device
+    ctx_o, ctx_a = torch.as_tensor(b_obs[:, :K], device=dev), torch.as_tensor(b_act[:, :K - 1], device=dev)
+    fut = torch.as_tensor(b_act[:, K - 1:K - 1 + H], device=dev)
+    mean, members = pred(ctx_o, ctx_a, fut[:, None], need_members)
+    return {"mean": mean, "members": members, "act": fut[:, None], "obs0": ctx_o[:, -1],
+            "true": b_obs[:, K:K + H], "traj": split.traj_id[split.br_row[sel]], "dist": split.br_dist[sel]}
+
+
+def calibrate_open_loop(cfg: dict, pred: Predictor, ds: Dataset, task: TrackTask, kinds: list[str]) -> dict:
+    """Split-conformal tubes from the calibration split; coverage checked on the test split."""
+    ccfg = cfg["plan"]["conformal"]
+    alpha, H = float(ccfg["alpha"]), task.H
+    dists = ccfg.get("calib_dist", ["train", "ood"])
+    need_members = "ens" in kinds
+    cal = calibration_rollouts(pred, ds.splits["calib"], H, dists, need_members)
+    tst = calibration_rollouts(pred, ds.splits["test"], H, ["train", "ood"], need_members)
+    err = np.abs(cal["mean"][:, 0].cpu().numpy() - cal["true"])
+    # two halves by trajectory: one fits the shape of the tube, the other its size
+    fit = np.array([rng_for(int(cfg["data"]["seed"]), "calib-half", int(i)).random() < 0.5 for i in cal["traj"]])
+    base = horizon_scale(err[fit], alpha)
+    td = task.task_dims
+    out = {"base": base, "alpha": alpha, "n_fit": int(fit.sum()), "n_cal": int((~fit).sum()), "tubes": {}}
+    err_t = np.abs(tst["mean"][:, 0].cpu().numpy() - tst["true"])
+    for kind in kinds:
+        tube = Tube(kind, base, 1.0, float(ccfg.get("floor", 0.1)))
+        sig = tube.sigma(pred, cal["mean"], cal["members"], cal["act"], cal["obs0"])[:, 0].cpu().numpy()
+        scores = tube_scores(err, sig, td)
+        q = conformal_quantile(scores[~fit], alpha)
+        sig_t = tube.sigma(pred, tst["mean"], tst["members"], tst["act"], tst["obs0"])[:, 0].cpu().numpy()
+        scores_t = tube_scores(err_t, sig_t, td)
+        rec = {"q": q, "scores_cal": scores[~fit], "scores_test": scores_t, "test_dist": tst["dist"]}
+        for dname, dval in (("train", 0), ("ood", 1)):
+            m = tst["dist"] == dval
+            if m.any():
+                rec[f"coverage_{dname}"] = float(np.mean(scores_t[m] <= q))
+                rec[f"width_{dname}"] = float(np.mean((q * sig_t[m] / pred.wm.norm.obs_std)[..., td]))
+        out["tubes"][kind] = rec
+    if need_members or pred.has_members:
+        calm = calibration_rollouts(pred, ds.splits["calib"], H, dists, True)
+        out["u_max"] = uncertainty(calm["members"], pred.wm.norm.obs_std)[:, 0].amax(-1).cpu().numpy()
+    return out
+
+
+def plan_features(ts_obs0_n: np.ndarray, act_n: np.ndarray) -> np.ndarray:
+    """Low-dimensional summary of (state, action sequence) for the density-ratio classifier."""
+    d = np.abs(np.diff(act_n, axis=1)).mean(1)
+    return np.concatenate([ts_obs0_n, act_n.mean(1), act_n.std(1), act_n.min(1), act_n.max(1), d], -1)
+
+
+def density_ratio(x_cal: np.ndarray, x_plan: np.ndarray, clip: float = 50.0, l2: float = 1e-2):
+    """Likelihood ratio plan/calibration from a logistic-regression domain classifier."""
+    X = torch.as_tensor(np.concatenate([x_cal, x_plan]), dtype=torch.float64)
+    y = torch.cat([torch.zeros(len(x_cal)), torch.ones(len(x_plan))]).double()
+    mu, sd = X.mean(0), X.std(0).clamp_min(1e-6)
+    X = (X - mu) / sd
+    w = torch.zeros(X.shape[1] + 1, dtype=torch.float64, requires_grad=True)
+    opt = torch.optim.LBFGS([w], max_iter=200, line_search_fn="strong_wolfe")
+
+    def closure():
+        opt.zero_grad()
+        loss = torch.nn.functional.binary_cross_entropy_with_logits(X @ w[:-1] + w[-1], y) + l2 * (w[:-1] ** 2).sum()
+        loss.backward()
+        return loss
+    opt.step(closure)
+    with torch.no_grad():
+        logit = X @ w[:-1] + w[-1]
+        ratio = torch.exp(logit) * (len(x_cal) / len(x_plan))
+    r = ratio.clamp(max=clip).numpy()
+    return r[:len(x_cal)], r[len(x_cal):]
+
+
+# ---------------------------------------------------------------------------------------------
+# Stage entry points
+# ---------------------------------------------------------------------------------------------
+def _contexts(cfg: dict) -> int:
+    return max(int(paths.train_cfg(cfg, m)["context"]) for m in cfg["models"])
+
+
+def oracle_chunks(cfg: dict) -> int:
+    return int(np.ceil(cfg["plan"]["n_tasks"] / cfg["plan"]["oracle"].get("chunk", 25)))
+
+
+def run_oracle(cfg: dict, chunk: int) -> Path:
+    """Plan directly in the simulator for one chunk of test tasks (the attainable reference)."""
+    out = paths.exp_dir(cfg) / "oracle" / f"test_{chunk:04d}.npz"
+    if out.exists():
+        return out
+    set_cpu_threads()
+    ocfg = cfg["plan"]["oracle"]
+    ds = load_dataset(paths.data_dir(cfg), ["train", "test"], expect_shards=n_shards(cfg["data"]))
+    dev = torch.device("cpu")
+    ts = TaskSet(cfg, ds, "test", int(cfg["plan"]["n_tasks"]), _contexts(cfg), dev)
+    sim = make_sim(cfg["sim"])
+    size = int(ocfg.get("chunk", 25))
+    idx = np.arange(chunk * size, min((chunk + 1) * size, ts.N))
+    acts, Js, t0 = [], [], time.time()
+    for j in idx:
+        obs, _, _ = replay_to(sim, cfg["data"], int(ts.traj[j]), int(ts.t0[j]), int(ts.attempt[j]))
+        state = sim.get_state()
+        tb = ts.batch(slice(j, j + 1))
+
+        def objective(act_n, state=state, tb=tb):
+            true = sim.rollout_from(state, ts.d_act(act_n[0].numpy()))
+            bad = ~np.isfinite(true).all((1, 2))
+            J = ts.task.objective(torch.as_tensor(np.nan_to_num(true))[None], act_n, tb)["J"]
+            J[0, torch.as_tensor(bad)] = float("inf")
+            return J
+        lo, hi = _box(ts, ds.meta, ocfg.get("action_box", cfg["plan"]["planner"].get("action_box", "full")), dev)
+        res = plan(objective, tb.a_prev, ts.H, ocfg, int(cfg["plan"].get("seed", 0)) + int(ts.traj[j]), lo, hi)
+        acts.append(res["actions"][0].numpy())
+        Js.append(float(res["J"][0]))
+    acts = np.stack(acts)
+    states = []
+    for j in idx:  # replay once more for the full score breakdown
+        replay_to(sim, cfg["data"], int(ts.traj[j]), int(ts.t0[j]), int(ts.attempt[j]))
+        states.append(sim.get_state())
+    sub = _subset(ts, idx)
+    sc = score_true(sub, sub.batch(), torch.as_tensor(acts), replay(sim, states, ts.d_act(acts)))
+    fact = score_true(sub, sub.batch(), torch.as_tensor(ts.n_act(sub.fact_act)), sub.fact_obs)
+    save_npz(out, idx=idx, traj=ts.traj[idx], actions=ts.d_act(acts), J=sc["J_true"], cost=sc["cost_true"],
+             viol=sc["viol_true"], J_search=np.array(Js), J_factual=fact["J_true"], cost_factual=fact["cost_true"],
+             viol_factual=fact["viol_true"], seconds=np.full(len(idx), (time.time() - t0) / max(1, len(idx))))
+    return out
+
+
+def _subset(ts: TaskSet, idx: np.ndarray) -> TaskSet:
+    sub = object.__new__(TaskSet)
+    sub.__dict__.update(ts.__dict__)
+    for k in ("rows", "traj", "attempt", "t0", "ctx_obs", "ctx_act", "a_prev", "fact_act", "fact_obs", "ref"):
+        setattr(sub, k, getattr(ts, k)[idx])
+    sub.N, sub._states = len(idx), None
+    return sub
+
+
+def load_oracle(cfg: dict) -> dict:
+    files = sorted((paths.exp_dir(cfg) / "oracle").glob("test_*.npz"))
+    if len(files) != oracle_chunks(cfg):
+        raise FileNotFoundError(f"oracle stage incomplete: {len(files)}/{oracle_chunks(cfg)} chunks")
+    parts = [dict(np.load(f)) for f in files]
+    return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+
+
+def run_plan(cfg: dict, mname: str, seed: int) -> Path:
+    out = paths.exp_dir(cfg) / "plan" / mname / f"seed{seed}"
+    if (out / "DONE.json").exists():
+        return out
+    out.mkdir(parents=True, exist_ok=True)
+    pc = cfg["plan"]
+    set_cpu_threads()
+    dev = pick_device(cfg["train"].get("device"))
+    ds = load_dataset(paths.data_dir(cfg), None, expect_shards=n_shards(cfg["data"]))
+    wm = load_trained(cfg, mname, seed, dev)
+    others = []
+    for s in cfg["train"]["seeds"]:
+        if s != seed and (paths.model_dir(cfg, mname, s) / "DONE.json").exists():
+            others.append(load_trained(cfg, mname, s, dev))
+    ccfg = pc["conformal"]
+    variants = pc["variants"]
+    tube_kinds = sorted({v["scale"] for v in variants.values() if v["kind"] == "conformal"})
+    ref = train_reference(ds.splits["train"], wm.norm, int(ccfg.get("knn_ref", 4000))) if "knn" in tube_kinds else None
+    pred = Predictor(wm, others, ref, int(pc.get("rollout_chunk", 16384)))
+    sim = make_sim(cfg["sim"])
+    K = _contexts(cfg)
+    ts_test = TaskSet(cfg, ds, "test", int(pc["n_tasks"]), K, dev)
+    ts_cal = TaskSet(cfg, ds, "calib", int(pc.get("n_calib_tasks", pc["n_tasks"])), K, dev)
+    task = ts_test.task
+    if not pred.has_members:
+        skipped = [n for n, v in variants.items() if v["kind"] in ("ens_mean", "mopo", "morel") or v.get("scale") == "ens"]
+        variants = {n: v for n, v in variants.items() if n not in skipped}
+        tube_kinds = [k for k in tube_kinds if k != "ens"]
+        print(f"[plan] no ensemble members available for {mname}: skipping {skipped}", flush=True)
+    seed0 = int(pc.get("seed", 0)) * 1000 + seed
+    summary: dict = {"model": mname, "seed": seed, "n_members": (len(others) + 1 if others else (wm.net.E if wm.net.is_ensemble else 1)),
+                     "variants": {}}
+
+    # 1. open-loop calibration on random programmes ------------------------------------------------
+    cal = calibrate_open_loop(cfg, pred, ds, task, tube_kinds) if (tube_kinds or pred.has_members) else {"tubes": {}}
+    save_npz(out / "calibration.npz", base=cal.get("base", np.zeros(0)),
+             **{f"{k}__{f}": v[f] for k, v in cal["tubes"].items() for f in ("scores_cal", "scores_test", "test_dist")})
+    summary["open_loop"] = {k: {f: v[f] for f in v if f.startswith(("q", "coverage", "width"))} for k, v in cal["tubes"].items()}
+    summary["calibration_sizes"] = {k: cal.get(k) for k in ("n_fit", "n_cal", "alpha")}
+
+    def run(name: str, var: Variant, ts: TaskSet, tag: str, pcfg: dict | None = None) -> dict:
+        f = out / f"{tag}__{name}.npz"
+        if f.exists():
+            return dict(np.load(f))
+        p = {**pc["planner"], **(var.v.get("planner") or {}), **(pcfg or {})}
+        r = run_open_loop(var, ts, sim, ts.states(sim), p, ds.meta, seed0)
+        save_npz(f, traj=ts.traj, **r)
+        return r
+
+    def finite_mean(x):
+        return float(np.nanmean(x)) if np.isfinite(x).any() else float("nan")
+
+    # 2. variants ------------------------------------------------------------------------------------
+    for name, v in variants.items():
+        info: dict = {"kind": v["kind"]}
+        if v["kind"] in ("none", "ens_mean"):
+            var = Variant(name, v, pred, task)
+        elif v["kind"] == "mopo":        # penalty weight chosen on calibration tasks by true replayed objective
+            best = (float("inf"), None)
+            info["grid"] = {}
+            for lam in v["lambdas"]:
+                r = run(f"{name}@{lam:g}", Variant(name, v, pred, task, lam=float(lam)), ts_cal, "calib")
+                score = finite_mean(np.where(r["sim_fail"] > 0, np.nanmax(r["J_true"]), r["J_true"]))
+                info["grid"][f"{lam:g}"] = score
+                if score < best[0]:
+                    best = (score, float(lam))
+            info["lam"] = best[1]
+            var = Variant(name, v, pred, task, lam=best[1])
+        elif v["kind"] == "morel":
+            thr = float(np.quantile(cal["u_max"], float(v.get("quantile", 0.95))))
+            info["threshold"] = thr
+            var = Variant(name, v, pred, task, thr=thr)
+        elif v["kind"] == "conformal":
+            rec = cal["tubes"][v["scale"]]
+            base_tube = Tube(v["scale"], cal["base"], rec["q"], float(ccfg.get("floor", 0.1)))
+            mode = v.get("calib", "open")
+            alpha, delta = float(ccfg["alpha"]), float(ccfg.get("delta", 0.1))
+            if mode == "open":
+                tube = base_tube
+            elif mode == "selection":   # union bound over the candidates of programme shooting
+                n_cand = int({**pc["planner"], **(v.get("planner") or {})}["population"])
+                q = conformal_quantile(rec["scores_cal"], selection_adjusted_alpha(alpha, n_cand))
+                info["alpha_adjusted"] = selection_adjusted_alpha(alpha, n_cand)
+                tube = base_tube.with_q(q)
+            elif mode == "weighted":    # weighted CP with a density ratio towards unconstrained plans
+                r0 = run("none", Variant("none", {"kind": "none"}, pred, task), ts_cal, "calib")
+                calr = calibration_rollouts(pred, ds.splits["calib"], task.H, ccfg.get("calib_dist", ["train", "ood"]), False)
+                keep = np.array([rng_for(int(cfg["data"]["seed"]), "calib-half", int(i)).random() >= 0.5 for i in calr["traj"]])
+                x_cal = plan_features(wm.norm.n_obs(calr["obs0"].cpu().numpy())[keep],
+                                      ts_cal.n_act(calr["act"][:, 0].cpu().numpy())[keep])
+                x_plan = plan_features(wm.norm.n_obs(ts_cal.ctx_obs[:, -1]), ts_cal.n_act(r0["actions"]))
+                w_cal, w_plan = density_ratio(x_cal, x_plan)
+                q = conformal_quantile(rec["scores_cal"], alpha, w_cal, float(np.quantile(w_plan, 0.95)))
+                info["ess"] = float(w_cal.sum() ** 2 / (w_cal ** 2).sum())
+                tube = base_tube.with_q(q)
+            elif mode == "ltt":         # planner-in-the-loop calibration (covers the planner's reaction)
+                lambdas = np.array(v["lambdas"], dtype=float)
+                fails = []
+                for lam in lambdas:
+                    r = run(f"{name}@{lam:g}", Variant(name, v, pred, task, base_tube.with_q(rec["q"] * lam)), ts_cal, "calib")
+                    fails.append(int(np.sum(r["covered"] < 0.5)))
+                sel = ltt_select(lambdas, np.array(fails), ts_cal.N, alpha, delta)
+                info["ltt"] = {**sel, "failures": dict(zip([f"{x:g}" for x in lambdas], fails))}
+                if sel["lambda"] is None:
+                    info["status"] = "not certifiable on this grid / calibration size"
+                    summary["variants"][name] = info
+                    continue
+                tube = base_tube.with_q(rec["q"] * sel["lambda"])
+            else:
+                raise ValueError(mode)
+            info["q"] = tube.q
+            if not np.isfinite(tube.q):
+                info["status"] = "quantile is infinite: calibration set too small for this level"
+                summary["variants"][name] = info
+                continue
+            var = Variant(name, v, pred, task, tube)
+        else:
+            raise ValueError(v["kind"])
+        r = run(name, var, ts_test, "test")
+        info.update(J_true=finite_mean(r["J_true"]), J_model=finite_mean(r["J_model"]),
+                    viol_rate=finite_mean((r["viol_true"] > 1e-6).astype(float)), sim_fail=float(np.mean(r["sim_fail"])))
+        if "covered" in r:
+            info["plan_coverage"] = float(np.mean(r["covered"]))
+        summary["variants"][name] = info
+        if name in (pc.get("mpc") or {}).get("variants", []):
+            f = out / f"mpc__{name}.npz"
+            if not f.exists():
+                n_mpc = min(int(pc["mpc"].get("n_tasks", ts_test.N)), ts_test.N)
+                sub = _subset(ts_test, np.arange(n_mpc))
+                p = {**pc["planner"], **(v.get("planner") or {}), **(pc["mpc"].get("planner") or {})}
+                rm = run_mpc(var, sub, sim, ts_test.states(sim)[:n_mpc], p, ds.meta, seed0, int(pc["mpc"].get("replan_every", 1)))
+                save_npz(f, traj=sub.traj, **rm)
+
+    # 3. the model's opinion of the oracle's plans (for the regret decomposition) -------------------------
+    orc = load_oracle(cfg)
+    var0 = Variant("none", {"kind": "none"}, pred, task)
+    ev = var0.evaluate(ts_test, torch.as_tensor(ts_test.ctx_obs, device=dev), torch.as_tensor(ts_test.ctx_act, device=dev),
+                       ts_test.batch(), torch.as_tensor(ts_test.n_act(orc["actions"]), device=dev)[:, None])
+    save_npz(out / "at_oracle.npz", traj=ts_test.traj, J_model=ev["J_model"][:, 0].cpu().numpy(),
+             cost_model=ev["cost_model"][:, 0].cpu().numpy())
+    write_json(out / "DONE.json", {**summary, "provenance": provenance(cfg)})
+    return out

@@ -1,0 +1,53 @@
+# Plumbing check only: tiny data, tiny models, a few hundred steps.  Numbers from this
+# config are meaningless and must never appear in the paper.
+base: ../reactor/main.yaml
+name: smoke_reactor
+smoke: true
+data:
+  name: smoke_reactor_v1
+  n_traj: 64
+  traj_len: 72
+  shard_size: 16
+  splits: {train: 0.5, val: 0.1, calib: 0.2, test: 0.2}
+  branch:
+    horizon: 16
+    min_t: 12
+    points_per_traj: {train: 1, val: 0, calib: 2, test: 2}
+train:
+  seeds: [0, 1]
+  steps: 150
+  batch: 64
+  warmup: 20
+  window: 12
+  context: 4
+  val_every: 50
+  val_horizon: 16
+  val_windows: 64
+  ckpt_every: 50
+models:
+  persistence: {arch: persistence}
+  linear:      {arch: linear}
+  mlp_ms:      {arch: mlp_ms, hidden: 32, layers: 2, rollout_train: 4}
+  koopman:     {arch: koopman, latent: 16, hidden: 32, layers: 1, rollout_train: 4}
+  pe_mlp:      {arch: pe_mlp, ensemble: 3, hidden: 32, layers: 2}
+  pe_gru:      {arch: pe_gru, ensemble: 2, hidden: 32}
+  rssm:        {arch: rssm, deter: 32, stoch: 8, hidden: 32}
+  transformer: {arch: transformer, width: 32, depth: 1, heads: 2, ctx: 16}
+  tno:         {arch: tno, width: 16, modes: 6, depth: 2, window: 16, train: {window: 16}}
+eval: {horizon: 16, pre_steps: 3, knn_ref: 500}
+plan:
+  n_tasks: 6
+  n_calib_tasks: 24
+  models: [linear, pe_mlp, tno]
+  task: {horizon: 16}
+  planner: {population: 32, iters: 2, elites: 6}
+  oracle: {population: 16, iters: 2, elites: 4, chunk: 3}
+  conformal: {knn_ref: 200}
+  variants:
+    mopo: {kind: mopo, lambdas: [1, 10]}
+    cp_ens_ltt: {kind: conformal, scale: ens, calib: ltt, lambdas: [1, 100]}
+    cp_const_ltt: {kind: conformal, scale: const, calib: ltt, lambdas: [1, 100]}
+    rs_none: {kind: none, planner: {method: programme, population: 8, dist: ood}}
+    rs_cp_select: {kind: conformal, scale: ens, calib: selection, planner: {method: programme, population: 8, dist: ood}}
+  mpc: {variants: [none], n_tasks: 2, replan_every: 4, planner: {population: 16, iters: 1}}
+search: {n_states: 2, horizon: 16, budget: 32, population: 8, models: [pe_mlp]}

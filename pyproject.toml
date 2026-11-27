@@ -1,0 +1,44 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "icwm"
+version = "0.1.0"
+description = "Exact counterfactual tests of physical world models on fusion and fission simulators"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "Apache-2.0" }
+dependencies = [
+  "numpy>=1.26",
+  "scipy>=1.11",
+  "pyyaml>=6",
+  "torch>=2.2",
+  "matplotlib>=3.8",
+]
+
+[project.optional-dependencies]
+# TORAX is pinned exactly: its API changes between releases (see docs/decisions.md D-03).
+torax = ["torax==1.4.3"]
+dev = ["pytest>=8", "ruff>=0.5"]
+
+[project.scripts]
+icwm = "icwm.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "torax: needs the optional TORAX dependency",
+  "slow: slower end-to-end checks",
+]
+filterwarnings = ["ignore::DeprecationWarning"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py310"
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "NPY"]
+ignore = ["E501", "E741", "B008", "B905", "NPY002"]
