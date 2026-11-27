@@ -92,6 +92,13 @@ def load_dataset(path: str | Path, splits: list[str] | None = None, expect_shard
     return Dataset(meta, out)
 
 
+def load_for(cfg: dict, splits: list[str] | None = None) -> Dataset:
+    """Load the dataset of an experiment config, refusing incomplete or mismatching data."""
+    from icwm.data.generate import check_dataset_config, dataset_dir, n_shards
+    check_dataset_config(cfg)
+    return load_dataset(dataset_dir(cfg), splits, expect_shards=n_shards(cfg["data"]))
+
+
 @dataclass
 class Normalizer:
     """Affine maps fitted on the *training split only* (base trajectories)."""

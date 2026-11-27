@@ -1,0 +1,166 @@
+# Decisions made without the author
+
+The author was offline while this repository was built. Every choice that was not dictated by the proposal
+is listed here with its reason, so it can be reversed. Each one is a config value or a small, local piece of
+code. "Measured here" means on the 4-core, CPU-only machine the repository was built on.
+
+## Scope and framing
+
+**D-01. The paper is positioned as an exact audit plus a planner-in-the-loop guarantee, not as "conformal
+planning".** The literature check (docs/novelty_and_positioning.md) found 2026 papers on conformal calibration
+of world models under policy shift, conformal trust horizons and conformal MPC in a latent world model. Those
+methods are therefore implemented as baselines, and the element kept as ours is calibration of the whole
+plan-then-execute pipeline (Learn-then-Test), which needs a re-runnable simulator.
+
+**D-02. "Counterfactual" is used for "re-run from the saved state under a different action".** With a
+deterministic simulator and exact state restore this coincides with the interventional query; the note
+states this explicitly because causality reviewers will check the term.
+
+## Simulators
+
+**D-03. TORAX is pinned to 2.0.0 (with jax/jaxlib 0.12.1, fusion_surrogates 0.4.8).** 2.0.0 is the current
+release and the only one tested. The adapter uses `torax.experimental.make_step_fn`, which is not a stable
+API; the adapter refuses to run on any other version rather than fail obscurely. (Gym-TORAX pins 1.4.x and was
+not used.) Python 3.13 was used here.
+
+**D-04. TORAX scenario: the shipped ITER-hybrid ramp-up example, QLKNN transport, Newton-Raphson solver, 25
+cells, 1 s control interval.** Newton-Raphson costs about 0.10-0.14 s per interval (measured here) against
+about 8 ms for the linear solver, but the linear solver has no convergence check and gave visibly different
+trajectories at this step size (core T_e 24.6 vs 28.9 keV after 20 s in the prototype). The ground truth should
+be the converged solve. `sim.solver: linear` remains available if compute is short. Consequence to state in
+the paper: TORAX's turbulent transport is itself a neural surrogate.
+
+**D-05. KOMODO is a documented stub** (`src/icwm/sims/komodo.py`). It was not available here and its input
+and restart conventions could not be checked. The stub lists exactly what an adapter must provide.
+
+**D-06. Seven TORAX actuators; the plasma current is commanded as a ramp rate.** Multi-MA jumps of the current
+within one interval break the solver. Commanding dI_p/dt in [-0.5, 0.5] MA/s (integrated by the adapter, with
+end stops at 3 and 15 MA) makes every action in the box executable as given, so there is no hidden clipping
+between what a model is told and what the simulator does. The same design is used for the reactor rods
+(speed command, position is state).
+
+**D-07. Reactor model.** Six-group point kinetics, iodine/xenon, one fuel and one coolant node, rod bank with
+S-shaped integral worth, coolant flow and inlet temperature with first-order lags; parameters are typical
+lumped PWR values (3000 MWth, beta = 650 pcm, Lambda = 20 microseconds, Doppler -2.5 pcm/K, moderator
+-20 pcm/K, equilibrium xenon worth about 2.15 %). "Rod bank" lumps rods and boron: total worth 3 %.
+Three actions (rod speed, flow setpoint, inlet-temperature setpoint). Control interval 30 s, so prompt and
+fast delayed dynamics are sub-step, delayed groups and thermal lags are resolved, and xenon drifts over an
+episode (initial iodine/xenon are randomised by +-30 % so that drift matters).
+
+**D-08. Reactor integrator: fixed-step L-stable Rosenbrock (ROS2), 0.5 s sub-step, analytic Jacobian, batched
+NumPy.** Fixed steps make trajectories a pure function of (state, actions), so branching is bit-for-bit
+exact, and batching lets the oracle planner evaluate hundreds of candidates at once. Accuracy against SciPy
+Radau at tight tolerance: 1.5e-4 relative over a 20-minute manoeuvre (5e-5 at 0.25 s). Matrix-vector products
+use `einsum` instead of BLAS because BLAS selects kernels by array shape, which made a row's result depend on
+the batch size at the 1e-16 level; with `einsum` single and batched rollouts agree bit-for-bit (tested).
+
+**D-09. No scram or protection system in the reactor model.** A trip would add a discontinuity that dominates
+the error statistics. Programme ranges keep the plant inside a sane envelope instead (tested).
+
+**D-10. Failed simulations.** A TORAX trajectory that fails is regenerated from the next deterministic
+sub-seed (up to 8 times); a failed branch is dropped and counted in the shard log. This selects against
+action programmes the solver cannot follow; the counts are recorded so the paper can report them.
+
+## Data
+
+**D-11. Action programmes are piecewise holds and rate-limited moves, not white noise.** White-noise actions
+killed half of the TORAX episodes in the prototype and are not what an operator does. The "train"
+distribution stays inside a sub-box of the physical action range; the "ood" distribution uses the full range
+and (TORAX) twice the rate. The sub-box is what "inside / outside the training action distribution" means.
+
+**D-12. Interventions.** Single-step, sustained, and whole-sequence, sized in multiples of a reference step
+(a quarter of the training range of the actuator), sign random, flipped if a hard limit would cancel it.
+The size actually applied after clipping is what is stored.
+
+**D-13. Splits are by trajectory, decided by a hash of (seed, trajectory id): 70 / 5 / 12.5 / 12.5 %
+train / val / calib / test.** Branches live in the split of their trajectory. Test and calibration
+trajectories get the full branch battery; training trajectories get one in-distribution sequence branch,
+used only by the "train on branches" ablation.
+
+**D-14. Simulator states are not stored in the dataset.** Any state can be rebuilt by replaying the
+trajectory from its seed; the task stage does this once, checks that the replay reproduces the stored
+observations, and caches the states. This keeps the dataset simulator-agnostic and doubles as an integrity
+check.
+
+**D-15. Data sizes.** Reactor: 10,000 trajectories of 160 steps (as in the proposal). TORAX: 5,000
+trajectories of 60 steps with branches, about 700k simulated intervals, about 25-35 CPU-hours; the proposal's
+150 CPU-hours leaves room to double this.
+
+## Models and training
+
+**D-16. Models.** As proposed: probabilistic ensembles (MLP, GRU), an RSSM, a small causal transformer, a
+neural operator. Added: persistence and linear DMDc as lower bounds, a multi-step-trained MLP and a deep
+Koopman model as simple strong baselines. The neural operator is the programme-to-trajectory operator along
+time (works in both domains; non-causal by construction, which the evaluation probes), plus a causal
+spatial FNO on the radial grid for TORAX. TD-MPC2 is not included: its world model has no observation
+decoder, so state counterfactuals cannot be scored.
+
+**D-17. Model selection uses validation forecast error.** That is the standard pipeline the paper audits.
+All models share the optimiser, schedule, context length (8 observations) and number of steps.
+
+**D-18. Ensemble disagreement for non-ensemble architectures comes from the other seeds of the same
+architecture.** This gives every architecture the same pessimism baselines without extra training. The mean
+prediction stays that of the model under test, so pessimism is not confounded with ensembling
+(`ens_mean` isolates the latter).
+
+**D-19. Predictions pass through float32.** Simulators are float64; models and their inputs are float32 for
+GPU speed. Agreement with an exact model is therefore about 1e-7 in normalised units, far below any model
+error.
+
+**D-20. Transformer context covers context + rollout horizon and equals its training window.** Otherwise
+positions beyond the training window would be used untrained (caught in review). Rollouts use a key/value
+cache; without it planning with the transformer would have dominated the GPU budget.
+
+## Evaluation, planning, the fix
+
+**D-21. Relative effect error is a ratio of sums**, so branches with a tiny true effect do not dominate.
+
+**D-22. Tasks.** Reactor: follow a power ramp to a random level between 55 and 102 % with limits on
+overpower, power rate, hot-leg and fuel temperature. TORAX: track the T_e and q profiles of a *hidden
+reference programme* simulated from the task state, with limits on Greenwald fraction, q_min >= 2 and
+internal inductance (values set from a pilot dataset so that each limit is active on some tasks). Tasks
+start only from states that satisfy the level constraints with a margin.
+
+**D-23. Oracle.** Reactor: the same CEM planner run in the simulator (batched). TORAX: the hidden reference
+programme, whose tracking error is zero by construction, because a simulator search would cost about an hour
+per task. Regret is measured against the best plan known per task (oracle or any replayed plan).
+
+**D-24. The planner searches the full physical action box by default.** Restricting it to the training box
+is one of the baselines (`box`), not the default: a planner must be allowed to leave the data to exploit a
+model.
+
+**D-25. Open-loop plan-then-replay is the headline protocol; closed-loop MPC is reported for two variants.**
+The exploitation gap is only well defined for a plan the model fully predicted; feedback partly hides it.
+
+**D-26. Constraint handling by penalty** (weight 100 on linear + quadratic violation). The same functional
+scores model rollouts and simulator replays, so J is comparable across them.
+
+**D-27. Tunables of the baselines are chosen on calibration tasks** with simulator replay (the same access
+our calibration uses), then frozen.
+
+**D-28. The selection-adjusted tube (Prop. 3) is calibrated on rollouts drawn like the planner's candidates:**
+same programme distribution and the same feasibility filter on start states. The match is close but not
+exact (tasks take one state per trajectory, calibration branches up to two); stated in the note.
+
+**D-29. Simulator failure during replay counts as the worst plan seen for that task and as a violation.**
+
+**D-30. Worst-case search uses CEM, not gradients.** The lab's method is gradient-based on a differentiable
+model; the reactor simulator has no gradients and TORAX gradients through the adapter were not set up. A
+"guided" variant starts the search where the models disagree most, which is the closest gradient-free
+analogue. Search runs inside the training action box by default (worst case *within* the data's support).
+
+## Engineering
+
+**D-31. Models are stored under a hash of everything that affects training**, experiments under their name.
+Sweep variants that only change planning reuse trained models; task sets and oracles are shared the same way.
+A planning or search directory refuses to continue with a different configuration.
+
+**D-32. Units are packed into array tasks** (array task i runs units i, i+N, ...), because most units are
+minutes long. Search is a CPU stage (its cost is simulator rollouts); planning is a GPU stage whose TORAX
+replays run on a worker pool so the GPU does not idle.
+
+**D-33. Delta is the primary system; DeltaAI is optional.** DeltaAI is aarch64 and TORAX/JAX on it was not
+tested; all models are small enough for A40s.
+
+**D-34. Smoke and pilot configs carry `smoke: true`**, which stamps every table caption, figure and the
+manifest, and sends output to `results_smoke`.

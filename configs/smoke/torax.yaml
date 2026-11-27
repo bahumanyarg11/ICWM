@@ -4,10 +4,10 @@ name: smoke_torax
 smoke: true
 data:
   name: smoke_torax_v1
-  n_traj: 24
+  n_traj: 32
   traj_len: 30
   shard_size: 8
-  splits: {train: 0.5, val: 0.1, calib: 0.2, test: 0.2}
+  splits: {train: 0.4, val: 0.1, calib: 0.3, test: 0.2}
   branch:
     horizon: 8
     min_t: 8

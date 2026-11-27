@@ -25,8 +25,7 @@ import numpy as np
 import torch
 
 from icwm import paths
-from icwm.data.dataset import load_dataset
-from icwm.data.generate import n_shards
+from icwm.data.dataset import load_for
 from icwm.models.train import load_trained, pick_device, set_cpu_threads
 from icwm.planning.planner import plan
 from icwm.planning.run import Predictor, TaskSet, _box, guard_config, uncertainty
@@ -43,7 +42,7 @@ def run_search(cfg: dict, mname: str, seed: int) -> Path:
     guard_config(out, [cfg["sim"], cfg["data"], scfg, cfg["plan"]["task"], paths.model_key(cfg, mname), cfg["train"]["seeds"]])
     set_cpu_threads()
     dev = pick_device(cfg["train"].get("device"))
-    ds = load_dataset(paths.data_dir(cfg), ["train", "test"], expect_shards=n_shards(cfg["data"]))
+    ds = load_for(cfg, ["train", "test"])
     wm = load_trained(cfg, mname, seed, dev)
     others = [load_trained(cfg, mname, s, dev) for s in cfg["train"]["seeds"]
               if s != seed and (paths.model_dir(cfg, mname, s) / "DONE.json").exists()]

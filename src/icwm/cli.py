@@ -117,9 +117,16 @@ def main(argv: list[str] | None = None) -> int:
     if args.workers > 1 and len(todo) > 1:
         import multiprocessing as mp
         ctx = mp.get_context("spawn")
-        with ctx.Pool(args.workers, initializer=_pin_worker, initargs=(ctx.Value("i", 0),)) as pool:
+        pool = ctx.Pool(args.workers, initializer=_pin_worker, initargs=(ctx.Value("i", 0),))
+        try:
             for key in pool.imap_unordered(_run_unit, [(args.config, args.overrides, args.stage, i) for i in todo]):
                 print(f"[icwm] done {key}", flush=True)
+            pool.close()                    # graceful shutdown: let workers finish their bookkeeping
+        except BaseException:
+            pool.terminate()
+            raise
+        finally:
+            pool.join()
     else:
         for i in todo:
             key, fn = us[i]

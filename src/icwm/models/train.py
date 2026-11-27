@@ -17,8 +17,7 @@ import numpy as np
 import torch
 
 from icwm import paths
-from icwm.data.dataset import Normalizer, Split, WindowSampler, branch_sequences, load_dataset
-from icwm.data.generate import n_shards
+from icwm.data.dataset import Normalizer, Split, WindowSampler, branch_sequences, load_for
 from icwm.models.base import WorldModel, build_net
 from icwm.utils.io import (
     REQUEUE_EXIT_CODE,
@@ -77,7 +76,7 @@ def train_model(cfg: dict, mname: str, seed: int) -> Path:
     seed_everything(seed)
     write_json(mdir / "run.json", provenance(cfg, model=mname, seed=seed, model_cfg=mcfg, train_cfg=tcfg))
 
-    ds = load_dataset(paths.data_dir(cfg), ["train", "val"], expect_shards=n_shards(cfg["data"]))
+    ds = load_for(cfg, ["train", "val"])
     train = ds.splits["train"]
     if tcfg.get("max_train_traj"):
         train = train.subset(int(tcfg["max_train_traj"]))

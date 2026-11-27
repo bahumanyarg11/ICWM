@@ -29,8 +29,8 @@ from icwm.conformal.core import (
     selection_adjusted_alpha,
     tube_scores,
 )
-from icwm.data.dataset import Dataset, Split, branch_sequences, load_dataset
-from icwm.data.generate import KINDS, n_shards, replay_to
+from icwm.data.dataset import Dataset, Split, branch_sequences, load_for
+from icwm.data.generate import KINDS, replay_to
 from icwm.eval.counterfactual import train_reference
 from icwm.models.base import WorldModel
 from icwm.models.train import load_trained, pick_device, set_cpu_threads
@@ -536,6 +536,10 @@ def calibrate_open_loop(cfg: dict, pred: Predictor, ds: Dataset, task: TrackTask
     err = np.abs(cal["mean"][:, 0].cpu().numpy() - cal["true"])
     # two halves by trajectory: one fits the shape of the tube, the other its size
     fit = np.array([rng_for(int(cfg["data"]["seed"]), "calib-half", int(i)).random() < 0.5 for i in cal["traj"]])
+    if fit.sum() < 2 or (~fit).sum() < 2:
+        raise ValueError(f"only {len(fit)} calibration rollouts are left after setting aside the calibration tasks "
+                         f"({int(fit.sum())} for the tube shape, {int((~fit).sum())} for its size): raise data.n_traj or "
+                         "data.splits.calib, or lower plan.n_calib_tasks")
     base = horizon_scale(err[fit], alpha)
     td = task.task_dims
     out = {"base": base, "alpha": alpha, "n_fit": int(fit.sum()), "n_cal": int((~fit).sum()), "tubes": {}}
@@ -619,7 +623,7 @@ def run_tasks(cfg: dict) -> Path:
     if done.exists():
         return done
     pc = cfg["plan"]
-    ds = load_dataset(paths.data_dir(cfg), None, expect_shards=n_shards(cfg["data"]))
+    ds = load_for(cfg, None)
     sim = make_sim(cfg["sim"])
     t0 = time.time()
     n_test = TaskSet.build(cfg, ds, "test", int(pc["n_tasks"]), sim).N
@@ -650,7 +654,7 @@ def run_oracle(cfg: dict, chunk: int) -> Path:
         return out
     set_cpu_threads()
     ocfg = cfg["plan"]["oracle"]
-    ds = load_dataset(paths.data_dir(cfg), ["train", "test"], expect_shards=n_shards(cfg["data"]))
+    ds = load_for(cfg, ["train", "test"])
     dev = torch.device("cpu")
     ts = TaskSet.load(cfg, ds, "test", dev)
     sim = make_sim(cfg["sim"])
@@ -719,7 +723,7 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
                        paths.model_key(cfg, mname), cfg["train"]["seeds"]])
     set_cpu_threads()
     dev = pick_device(cfg["train"].get("device"))
-    ds = load_dataset(paths.data_dir(cfg), None, expect_shards=n_shards(cfg["data"]))
+    ds = load_for(cfg, None)
     wm = load_trained(cfg, mname, seed, dev)
     others = []
     for s in cfg["train"]["seeds"]:

@@ -56,6 +56,18 @@ def dataset_dir(cfg: dict) -> Path:
     return Path(cfg["root"]) / "data" / cfg["data"]["name"]
 
 
+def check_dataset_config(cfg: dict) -> None:
+    """A dataset directory belongs to exactly one (simulator, data) configuration."""
+    from icwm.utils.config import config_hash
+    from icwm.utils.io import read_json
+    meta = dataset_dir(cfg) / "meta.json"
+    if meta.exists():
+        m = read_json(meta)
+        if config_hash([m["data"], m["sim_cfg"]]) != config_hash([cfg["data"], cfg["sim"]]):
+            raise RuntimeError(f"{dataset_dir(cfg)} was generated with a different `sim` or `data` configuration. "
+                               "Give the changed dataset a new `data.name` (or delete that directory).")
+
+
 def branch_actions(sim: Simulator, rng: np.random.Generator, spec: dict, factual: np.ndarray,
                    state) -> tuple[np.ndarray, int, float, int]:
     """Build the action sequence of one branch.  Returns (actions, actuator, signed magnitude, dist)."""
@@ -143,7 +155,8 @@ def generate_shard(cfg: dict, shard: int, force: bool = False) -> Path:
     dcfg = cfg["data"]
     out_dir = dataset_dir(cfg)
     path = out_dir / f"shard_{shard:05d}.npz"
-    if path.exists() and not force:
+    check_dataset_config(cfg)
+    if path.exists() and (out_dir / "meta.json").exists() and not force:
         return path
     sim = make_sim(cfg["sim"])
     write_json(out_dir / "meta.json", {"sim": sim.meta(), "data": dcfg, "sim_cfg": cfg["sim"],

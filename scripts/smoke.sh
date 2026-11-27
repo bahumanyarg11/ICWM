@@ -13,7 +13,7 @@ for CONFIG in $CONFIGS; do
   for STAGE in gen train eval tasks oracle plan search; do
     W=1; case $STAGE in gen|oracle) W=$WORKERS ;; esac
     echo "=== $CONFIG : $STAGE"
-    python -m icwm.cli run $STAGE -c $CONFIG --workers $W | grep -v "^\[train\]" || exit 1
+    python -m icwm.cli run $STAGE -c $CONFIG --workers $W | { grep -v "^\[train\]" || true; }   # pipefail: fails iff python fails
   done
   python -m icwm.cli status -c $CONFIG
 done

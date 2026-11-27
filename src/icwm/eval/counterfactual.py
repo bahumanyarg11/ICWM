@@ -14,8 +14,7 @@ import numpy as np
 import torch
 
 from icwm import paths
-from icwm.data.dataset import Normalizer, Split, branch_sequences, factual_sequences, load_dataset
-from icwm.data.generate import n_shards
+from icwm.data.dataset import Normalizer, Split, branch_sequences, factual_sequences, load_for
 from icwm.eval.metrics import effect_metrics, relative_effect_error
 from icwm.models.base import WorldModel
 from icwm.models.train import load_trained, pick_device, set_cpu_threads
@@ -60,7 +59,7 @@ def evaluate_model(cfg: dict, mname: str, seed: int) -> Path:
     set_cpu_threads()
     device = pick_device(cfg["train"].get("device"))
     wm = load_trained(cfg, mname, seed, device)
-    ds = load_dataset(paths.data_dir(cfg), ["train", ecfg.get("split", "test")], expect_shards=n_shards(cfg["data"]))
+    ds = load_for(cfg, ["train", ecfg.get("split", "test")])
     res = evaluate_on_split(wm, ds.splits[ecfg.get("split", "test")], ds.splits["train"], ds.meta, ecfg)
     save_npz(out / "cf.npz", **res)
     kinds = res["kind"]
