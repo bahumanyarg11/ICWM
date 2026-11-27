@@ -130,6 +130,13 @@ class Simulator(ABC):
         self.set_state(state)
         return out
 
+    def export_state(self, state: Any) -> Any:
+        """Picklable form of a snapshot (identity unless the snapshot holds device arrays)."""
+        return state
+
+    def import_state(self, data: Any) -> Any:
+        return data
+
     def rollout_many(self, states: list, actions: np.ndarray) -> np.ndarray:
         """One rollout per state: ``actions[N, H, A]`` with ``states[n]`` -> ``obs[N, H, D]`` (NaN on failure)."""
         return np.concatenate([self.rollout_from(st, actions[j:j + 1]) for j, st in enumerate(states)])

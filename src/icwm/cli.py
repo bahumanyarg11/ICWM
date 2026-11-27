@@ -60,7 +60,7 @@ def main(argv: list[str] | None = None) -> int:
         print(len(all_units(cfgs, args.stage)))
         return 0
     if args.cmd == "status":
-        from icwm.analysis.report import stage_status
+        from icwm.pipeline import stage_status
         for stage in STAGES:
             done, total = stage_status(cfgs, stage)
             print(f"{stage:8s} {done:5d} / {total:5d}")

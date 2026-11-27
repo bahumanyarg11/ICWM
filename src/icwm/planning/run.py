@@ -38,48 +38,138 @@ from icwm.utils.io import provenance, read_json, rng_for, save_npz, write_json
 # Task instances
 # ---------------------------------------------------------------------------------------------
 class TaskSet:
-    """N task instances drawn deterministically from one split."""
+    """N task instances drawn deterministically from one split.
 
-    def __init__(self, cfg: dict, ds: Dataset, split: str, n_tasks: int, K: int, device: torch.device):
-        self.cfg, self.split_name = cfg, split
-        sp: Split = ds.splits[split]
+    Building a task set needs the simulator (exact states by replaying trajectories, and
+    for ``target.source: reachable`` a hidden reference programme that is simulated to
+    produce a target known to be attainable).  It is therefore built once by the
+    ``tasks`` stage and cached; every later stage loads the cache.
+    """
+
+    def __init__(self, cfg: dict, ds: Dataset, split: str, device: torch.device, K: int | None = None):
+        self.cfg, self.split_name, self.device = cfg, split, device
         self.task = TrackTask(cfg["plan"]["task"], ds.meta["sim"])
-        H, T = self.task.H, sp.act.shape[1]
-        seed = int(cfg["data"]["seed"])
-        n = min(n_tasks, len(sp))
-        self.rows = np.arange(n)
-        self.traj = sp.traj_id[:n]
-        self.attempt = sp.attempt[:n]
-        self.t0 = np.array([self._pick_t0(rng_for(seed, "task-t0", int(i)), sp.obs[r], max(K, 1), T - H)
-                            for r, i in zip(self.rows, self.traj)])
-        pool = ds.splits["train"].obs[:, ::8].reshape(-1, sp.obs.shape[-1])
-        k = np.arange(-(K - 1), 1)
-        self.ctx_obs = sp.obs[self.rows[:, None], self.t0[:, None] + k]           # [N, K, D], last = obs at t0
-        self.ctx_act = sp.act[self.rows[:, None], self.t0[:, None] + k[:-1]]      # [N, K-1, A]
-        self.a_prev = sp.act[self.rows, self.t0 - 1]                              # [N, A]
-        self.fact_act = sp.act[self.rows[:, None], self.t0[:, None] + np.arange(H)]
-        self.fact_obs = sp.obs[self.rows[:, None], self.t0[:, None] + 1 + np.arange(H)]
-        self.ref = np.stack([self.task.make_reference(rng_for(seed, "task-ref", int(i)), self.ctx_obs[j, -1], pool)
-                             for j, i in enumerate(self.traj)])
+        self.H = self.task.H
+        self.K = K or _contexts(cfg)
         lo, hi = np.array(ds.meta["sim"]["act_low"]), np.array(ds.meta["sim"]["act_high"])
         self.act_mid, self.act_half = 0.5 * (lo + hi), 0.5 * (hi - lo)
-        self.device = device
-        self.N, self.H = n, H
         self._states = None
 
-    def _pick_t0(self, rng: np.random.Generator, obs: np.ndarray, lo: int, hi: int) -> int:
-        """Random start step whose state satisfies the level constraints with a margin, so that the
-        task is not lost before the first action (falls back to the least-violating step)."""
-        margin = float(self.task.cfg.get("init_margin", 0.5))
-        g = np.full(len(obs), -np.inf)
+    # -- construction / cache ---------------------------------------------------------------------
+    @staticmethod
+    def cache_path(cfg: dict, split: str) -> Path:
+        return paths.exp_dir(cfg) / "tasks" / f"{split}.pkl"
+
+    @classmethod
+    def build(cls, cfg: dict, ds: Dataset, split: str, n_tasks: int, sim: Simulator) -> "TaskSet":
+        self = cls(cfg, ds, split, torch.device("cpu"))
+        sp: Split = ds.splits[split]
+        H, K, T = self.H, self.K, sp.act.shape[1]
+        seed = int(cfg["data"]["seed"])
+        pool = ds.splits["train"].obs[:, ::8].reshape(-1, sp.obs.shape[-1])
+        reachable = [tr.get("target", {}) for tr in cfg["plan"]["task"]["track"] if tr.get("target", {}).get("source") == "reachable"]
+        rows, t0s, refs, ref_acts, states = [], [], [], [], []
+        # one task per trajectory, in trajectory order, skipping trajectories that never satisfy the
+        # level constraints (a task that starts infeasible measures nothing about the planner)
+        for r in range(len(sp)):
+            if len(rows) == n_tasks:
+                break
+            tid = int(sp.traj_id[r])
+            t0 = self._pick_t0(rng_for(seed, "task-t0", tid), sp.obs[r], max(K, 1), T - H)
+            if t0 is None:
+                continue
+            obs, _, _ = replay_to(sim, cfg["data"], tid, t0, int(sp.attempt[r]))
+            if not np.allclose(obs[-1], sp.obs[r, t0], rtol=1e-9, atol=1e-12):
+                raise RuntimeError(f"replay of trajectory {tid} does not reproduce the dataset")
+            state = sim.get_state()
+            rng = rng_for(seed, "task-ref", tid)
+            ref_obs, ref_act = None, None
+            if reachable:
+                # hidden reference programme: its trajectory is the target, so the optimum is attainable
+                dist = reachable[0].get("dist", "train")
+                for _ in range(int(reachable[0].get("tries", 20))):
+                    d = dist if dist != "mixed" else ("ood" if rng.random() < 0.5 else "train")
+                    cand = sim.sample_programme(rng, H, d, state=state)
+                    sim.set_state(state)
+                    try:
+                        traj = sim.rollout(cand)
+                    except SimulationError:
+                        continue
+                    if self._path_feasible(traj, sp.obs[r, t0]):
+                        ref_obs, ref_act = traj, cand
+                        break
+                if ref_obs is None:
+                    continue
+            rows.append(r)
+            t0s.append(t0)
+            states.append(sim.export_state(state))
+            refs.append(self.task.make_reference(rng, sp.obs[r, t0], pool, ref_obs))
+            ref_acts.append(ref_act if ref_act is not None else np.full((H, sp.act.shape[-1]), np.nan))
+        if not rows:
+            raise RuntimeError(f"no feasible task in split '{split}': relax plan.task.constraints")
+        self._fill(sp, np.array(rows), np.array(t0s), np.stack(refs), np.stack(ref_acts))
+        self._exported = states
+        import pickle
+        from icwm.utils.io import atomic_write_bytes
+        atomic_write_bytes(self.cache_path(cfg, split), pickle.dumps(
+            {"rows": self.rows, "t0": self.t0, "traj": self.traj, "ref": self.ref, "ref_act": self.ref_act,
+             "states": states, "K": K, "task": cfg["plan"]["task"]}))
+        return self
+
+    @classmethod
+    def load(cls, cfg: dict, ds: Dataset, split: str, device: torch.device, n: int | None = None) -> "TaskSet":
+        import pickle
+        f = cls.cache_path(cfg, split)
+        if not f.exists():
+            raise FileNotFoundError(f"{f} missing: run the 'tasks' stage first")
+        with open(f, "rb") as fh:
+            c = pickle.load(fh)
+        if c["task"] != cfg["plan"]["task"] or c["K"] != _contexts(cfg):
+            raise RuntimeError(f"{f} was built for a different task definition; delete it and rerun the 'tasks' stage")
+        self = cls(cfg, ds, split, device)
+        sp = ds.splits[split]
+        if not np.array_equal(sp.traj_id[c["rows"]], c["traj"]):
+            raise RuntimeError("task cache does not match the dataset")
+        self._fill(sp, c["rows"], c["t0"], c["ref"], c["ref_act"])
+        self._exported = c["states"]
+        return self if n is None else _subset(self, np.arange(min(n, self.N)))
+
+    def _fill(self, sp: Split, rows, t0, ref, ref_act) -> None:
+        K, H = self.K, self.H
+        self.rows, self.t0, self.ref, self.ref_act = rows, t0, ref, ref_act
+        self.traj, self.attempt = sp.traj_id[rows], sp.attempt[rows]
+        k = np.arange(-(K - 1), 1)
+        self.ctx_obs = sp.obs[rows[:, None], t0[:, None] + k]                 # [N, K, D], last = obs at t0
+        self.ctx_act = sp.act[rows[:, None], t0[:, None] + k[:-1]]            # [N, K-1, A]
+        self.a_prev = sp.act[rows, t0 - 1]                                    # [N, A]
+        self.fact_act = sp.act[rows[:, None], t0[:, None] + np.arange(H)]
+        self.fact_obs = sp.obs[rows[:, None], t0[:, None] + 1 + np.arange(H)]
+        self.N = len(rows)
+
+    def _level_g(self, obs: np.ndarray) -> np.ndarray:
+        """Worst scaled level-constraint value per row of ``obs[..., D]`` (<= 0 is feasible)."""
+        g = np.full(obs.shape[:-1], -np.inf)
         for c in self.task.cons:
             if c["kind"] == "rate_max":
                 continue
             v = obs @ c["w"]
             g = np.maximum(g, ((v - c["bound"]) if c["kind"] == "max" else (c["bound"] - v)) / c["scale"])
+        return g
+
+    def _pick_t0(self, rng: np.random.Generator, obs: np.ndarray, lo: int, hi: int) -> int | None:
+        """Random start step whose state satisfies the level constraints with a margin (None if the
+        trajectory has no such step)."""
+        margin = float(self.task.cfg.get("init_margin", 0.5))
         cand = np.arange(lo, hi + 1)
-        ok = cand[g[cand] <= -margin]
-        return int(rng.choice(ok)) if len(ok) else int(cand[np.argmin(g[cand])])
+        ok = cand[self._level_g(obs)[cand] <= -margin]
+        return int(rng.choice(ok)) if len(ok) else None
+
+    def _path_feasible(self, traj: np.ndarray, obs0: np.ndarray) -> bool:
+        t = torch.as_tensor(traj)[None, None]
+        tb = TaskBatch(torch.zeros(1, self.H, len(self.task.track_dims), dtype=torch.float64),
+                       torch.as_tensor(obs0)[None], torch.zeros(1, len(self.act_mid), dtype=torch.float64))
+        g = self.task.constraints(t, tb)
+        return bool((g <= 0).all()) if g.numel() else True
 
     def n_act(self, a):
         return (a - self.act_mid) / self.act_half
@@ -93,14 +183,9 @@ class TaskSet:
         return TaskBatch(t(self.ref[idx]), t(self.ctx_obs[idx, -1]), t(self.n_act(self.a_prev[idx])))
 
     def states(self, sim: Simulator) -> list:
-        """Exact simulator states at each task's t0, rebuilt by replaying the trajectory."""
+        """Simulator states at each task's start, restored from the cached exports."""
         if self._states is None:
-            self._states = []
-            for j in range(self.N):
-                obs, _, _ = replay_to(sim, self.cfg["data"], int(self.traj[j]), int(self.t0[j]), int(self.attempt[j]))
-                if not np.allclose(obs[-1], self.ctx_obs[j, -1], rtol=1e-9, atol=1e-12):
-                    raise RuntimeError(f"replay of trajectory {self.traj[j]} does not reproduce the dataset")
-                self._states.append(sim.get_state())
+            self._states = [sim.import_state(e) for e in self._exported]
         return self._states
 
 
@@ -424,12 +509,38 @@ def _contexts(cfg: dict) -> int:
     return max(int(paths.train_cfg(cfg, m)["context"]) for m in cfg["models"])
 
 
+def run_tasks(cfg: dict) -> Path:
+    """Stage ``tasks``: build and cache the test and calibration task sets (states, references)."""
+    done = paths.exp_dir(cfg) / "tasks" / "DONE.json"
+    if done.exists():
+        return done
+    pc = cfg["plan"]
+    ds = load_dataset(paths.data_dir(cfg), None, expect_shards=n_shards(cfg["data"]))
+    sim = make_sim(cfg["sim"])
+    t0 = time.time()
+    n_test = TaskSet.build(cfg, ds, "test", int(pc["n_tasks"]), sim).N
+    n_cal = TaskSet.build(cfg, ds, "calib", int(pc.get("n_calib_tasks", pc["n_tasks"])), sim).N
+    write_json(done, {"n_test": n_test, "n_calib": n_cal, "seconds": time.time() - t0, "provenance": provenance(cfg)})
+    return done
+
+
+def n_test_tasks(cfg: dict) -> int:
+    f = paths.exp_dir(cfg) / "tasks" / "DONE.json"
+    return int(read_json(f)["n_test"]) if f.exists() else int(cfg["plan"]["n_tasks"])
+
+
 def oracle_chunks(cfg: dict) -> int:
-    return int(np.ceil(cfg["plan"]["n_tasks"] / cfg["plan"]["oracle"].get("chunk", 25)))
+    return int(np.ceil(n_test_tasks(cfg) / cfg["plan"]["oracle"].get("chunk", 25)))
 
 
 def run_oracle(cfg: dict, chunk: int) -> Path:
-    """Plan directly in the simulator for one chunk of test tasks (the attainable reference)."""
+    """Reference plans for one chunk of test tasks, found with the simulator itself.
+
+    ``oracle.method: reference`` uses the hidden programme that generated a reachable target
+    (its tracking error is exactly zero, so no search is needed); otherwise the planner is
+    run directly in the simulator.  Either way the analysis uses the best plan known per
+    task (oracle or any replayed model plan) as the reference for regret.
+    """
     out = paths.exp_dir(cfg) / "oracle" / f"test_{chunk:04d}.npz"
     if out.exists():
         return out
@@ -437,36 +548,40 @@ def run_oracle(cfg: dict, chunk: int) -> Path:
     ocfg = cfg["plan"]["oracle"]
     ds = load_dataset(paths.data_dir(cfg), ["train", "test"], expect_shards=n_shards(cfg["data"]))
     dev = torch.device("cpu")
-    ts = TaskSet(cfg, ds, "test", int(cfg["plan"]["n_tasks"]), _contexts(cfg), dev)
+    ts = TaskSet.load(cfg, ds, "test", dev)
     sim = make_sim(cfg["sim"])
     size = int(ocfg.get("chunk", 25))
     idx = np.arange(chunk * size, min((chunk + 1) * size, ts.N))
-    acts, Js, t0 = [], [], time.time()
-    for j in idx:
-        obs, _, _ = replay_to(sim, cfg["data"], int(ts.traj[j]), int(ts.t0[j]), int(ts.attempt[j]))
-        state = sim.get_state()
-        tb = ts.batch(slice(j, j + 1))
-
-        def objective(act_n, state=state, tb=tb):
-            true = sim.rollout_from(state, ts.d_act(act_n[0].numpy()))
-            bad = ~np.isfinite(true).all((1, 2))
-            J = ts.task.objective(torch.as_tensor(np.nan_to_num(true))[None], act_n, tb)["J"]
-            J[0, torch.as_tensor(bad)] = float("inf")
-            return J
-        lo, hi = _box(ts, ds.meta, ocfg.get("action_box", cfg["plan"]["planner"].get("action_box", "full")), dev)
-        res = plan(objective, tb.a_prev, ts.H, ocfg, int(cfg["plan"].get("seed", 0)) + int(ts.traj[j]), lo, hi)
-        acts.append(res["actions"][0].numpy())
-        Js.append(float(res["J"][0]))
-    acts = np.stack(acts)
-    states = []
-    for j in idx:  # replay once more for the full score breakdown
-        replay_to(sim, cfg["data"], int(ts.traj[j]), int(ts.t0[j]), int(ts.attempt[j]))
-        states.append(sim.get_state())
+    if len(idx) == 0:       # the array was sized before the task set was built; nothing to do
+        print(f"[oracle] chunk {chunk} is beyond the {ts.N} available tasks")
+        return out
     sub = _subset(ts, idx)
-    sc = score_true(sub, sub.batch(), torch.as_tensor(acts), replay(sim, states, ts.d_act(acts)))
-    fact = score_true(sub, sub.batch(), torch.as_tensor(ts.n_act(sub.fact_act)), sub.fact_obs)
-    save_npz(out, idx=idx, traj=ts.traj[idx], actions=ts.d_act(acts), J=sc["J_true"], cost=sc["cost_true"],
-             viol=sc["viol_true"], J_search=np.array(Js), J_factual=fact["J_true"], cost_factual=fact["cost_true"],
+    states = sub.states(sim)
+    t0 = time.time()
+    if ocfg.get("method") == "reference":
+        if not np.isfinite(sub.ref_act).all():
+            raise ValueError("oracle.method=reference needs plan.task.track[*].target.source=reachable")
+        acts_n, Js = sub.n_act(sub.ref_act), np.full(len(idx), np.nan)
+    else:
+        acts, Js = [], []
+        for j in range(sub.N):
+            tb = sub.batch(slice(j, j + 1))
+
+            def objective(act_n, state=states[j], tb=tb):
+                true = sim.rollout_from(state, sub.d_act(act_n[0].numpy()))
+                bad = ~np.isfinite(true).all((1, 2))
+                J = sub.task.objective(torch.as_tensor(np.nan_to_num(true))[None], act_n, tb)["J"]
+                J[0, torch.as_tensor(bad)] = float("inf")
+                return J
+            lo, hi = _box(sub, ds.meta, ocfg.get("action_box", cfg["plan"]["planner"].get("action_box", "full")), dev)
+            res = plan(objective, tb.a_prev, sub.H, ocfg, int(cfg["plan"].get("seed", 0)) + int(sub.traj[j]), lo, hi)
+            acts.append(res["actions"][0].numpy())
+            Js.append(float(res["J"][0]))
+        acts_n, Js = np.stack(acts), np.array(Js)
+    sc = score_true(sub, sub.batch(), torch.as_tensor(acts_n), replay(sim, states, sub.d_act(acts_n)))
+    fact = score_true(sub, sub.batch(), torch.as_tensor(sub.n_act(sub.fact_act)), sub.fact_obs)
+    save_npz(out, idx=idx, traj=sub.traj, actions=sub.d_act(acts_n), J=sc["J_true"], cost=sc["cost_true"],
+             viol=sc["viol_true"], J_search=Js, J_factual=fact["J_true"], cost_factual=fact["cost_true"],
              viol_factual=fact["viol_true"], seconds=np.full(len(idx), (time.time() - t0) / max(1, len(idx))))
     return out
 
@@ -474,9 +589,11 @@ def run_oracle(cfg: dict, chunk: int) -> Path:
 def _subset(ts: TaskSet, idx: np.ndarray) -> TaskSet:
     sub = object.__new__(TaskSet)
     sub.__dict__.update(ts.__dict__)
-    for k in ("rows", "traj", "attempt", "t0", "ctx_obs", "ctx_act", "a_prev", "fact_act", "fact_obs", "ref"):
+    for k in ("rows", "traj", "attempt", "t0", "ctx_obs", "ctx_act", "a_prev", "fact_act", "fact_obs", "ref", "ref_act"):
         setattr(sub, k, getattr(ts, k)[idx])
-    sub.N, sub._states = len(idx), None
+    sub._exported = [ts._exported[i] for i in idx]
+    sub._states = None if ts._states is None else [ts._states[i] for i in idx]
+    sub.N = len(idx)
     return sub
 
 
@@ -508,9 +625,8 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
     ref = train_reference(ds.splits["train"], wm.norm, int(ccfg.get("knn_ref", 4000))) if "knn" in tube_kinds else None
     pred = Predictor(wm, others, ref, int(pc.get("rollout_chunk", 16384)))
     sim = make_sim(cfg["sim"])
-    K = _contexts(cfg)
-    ts_test = TaskSet(cfg, ds, "test", int(pc["n_tasks"]), K, dev)
-    ts_cal = TaskSet(cfg, ds, "calib", int(pc.get("n_calib_tasks", pc["n_tasks"])), K, dev)
+    ts_test = TaskSet.load(cfg, ds, "test", dev)
+    ts_cal = TaskSet.load(cfg, ds, "calib", dev)
     task = ts_test.task
     if not pred.has_members:
         skipped = [n for n, v in variants.items() if v["kind"] in ("ens_mean", "mopo", "morel") or v.get("scale") == "ens"]
@@ -618,7 +734,7 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
                 n_mpc = min(int(pc["mpc"].get("n_tasks", ts_test.N)), ts_test.N)
                 sub = _subset(ts_test, np.arange(n_mpc))
                 p = {**pc["planner"], **(v.get("planner") or {}), **(pc["mpc"].get("planner") or {})}
-                rm = run_mpc(var, sub, sim, ts_test.states(sim)[:n_mpc], p, ds.meta, seed0, int(pc["mpc"].get("replan_every", 1)))
+                rm = run_mpc(var, sub, sim, sub.states(sim), p, ds.meta, seed0, int(pc["mpc"].get("replan_every", 1)))
                 save_npz(f, traj=sub.traj, **rm)
 
     # 3. the model's opinion of the oracle's plans (for the regret decomposition) -------------------------

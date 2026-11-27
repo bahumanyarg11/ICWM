@@ -29,7 +29,7 @@ from icwm.data.dataset import load_dataset
 from icwm.data.generate import n_shards
 from icwm.models.train import load_trained, pick_device, set_cpu_threads
 from icwm.planning.planner import plan
-from icwm.planning.run import Predictor, TaskSet, _box, _contexts, uncertainty
+from icwm.planning.run import Predictor, TaskSet, _box, uncertainty
 from icwm.sims.base import make_sim
 from icwm.utils.io import provenance, rng_for, save_npz, write_json
 
@@ -47,7 +47,7 @@ def run_search(cfg: dict, mname: str, seed: int) -> Path:
               if s != seed and (paths.model_dir(cfg, mname, s) / "DONE.json").exists()]
     pred = Predictor(wm, others, None)
     sim = make_sim(cfg["sim"])
-    ts = TaskSet(cfg, ds, "test", int(scfg["n_states"]), _contexts(cfg), dev)
+    ts = TaskSet.load(cfg, ds, "test", dev, n=int(scfg["n_states"]))
     states = ts.states(sim)
     H, B = int(scfg["horizon"]), int(scfg["budget"])
     P = int(scfg.get("population", 32))

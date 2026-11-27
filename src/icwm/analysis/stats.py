@@ -1,0 +1,326 @@
+"""Every number that can appear in the paper is computed here (and only here)."""
+from __future__ import annotations
+
+import numpy as np
+
+from icwm.analysis.load import CATEGORIES
+from icwm.eval.metrics import bootstrap, cluster_sums, growth_rate, rank_agreement_bootstrap
+
+
+def _j(x):
+    """numpy -> plain python for the manifest."""
+    if isinstance(x, dict):
+        return {k: _j(v) for k, v in x.items()}
+    if isinstance(x, np.ndarray):
+        return x.tolist()
+    if isinstance(x, np.generic):
+        return x.item()
+    return x
+
+
+def _ratio(num, den):
+    return np.sqrt(num / np.maximum(den, 1e-300))
+
+
+def _clusters(traj: np.ndarray):
+    ids, idx = np.unique(traj, return_inverse=True)
+    return ids, idx, len(ids)
+
+
+# -----------------------------------------------------------------------------------------------
+# Forecast / counterfactual statistics
+# -----------------------------------------------------------------------------------------------
+def cf_sums(rec: dict) -> dict:
+    """Per-seed, per-trajectory sums of squares for one model, by branch category."""
+    ids, idx, C = _clusters(rec["traj"])
+    out = {"ids": ids, "C": C}
+    masks = {name: fn(rec) for name, fn in CATEGORIES.items()}
+    out["masks"] = masks
+    for name, mk in masks.items():
+        if not mk.any():
+            continue
+        w = mk.astype(float)[None, :, None]
+        H = rec["e_f"].shape[-1]
+        s = {
+            "f2": cluster_sums(rec["e_f"] ** 2 * w, idx, C), "cf2": cluster_sums(rec["e_cf"] ** 2 * w, idx, C),
+            "eff2": cluster_sums(rec["e_eff"] ** 2 * w, idx, C), "n2": cluster_sums(rec["n_eff"] ** 2 * w, idx, C),
+            "nh2": cluster_sums(rec["n_eff_hat"] ** 2 * w, idx, C),
+            "cos": cluster_sums(np.where(mk[None, :, None], rec["cos"], np.nan), idx, C),
+            "cos_n": cluster_sums(np.isfinite(rec["cos"]) * w, idx, C),
+            "sign": cluster_sums(np.where(mk[None, :, None], rec["sign"], np.nan), idx, C),
+            "sign_n": cluster_sums(np.isfinite(rec["sign"]) * w, idx, C),
+            "cnt": cluster_sums(np.broadcast_to(w, rec["e_f"].shape), idx, C),
+        }
+        assert s["f2"].shape[-1] == H
+        out[name] = s
+    return out
+
+
+def cf_stats(cf: dict, n_boot: int, dt: float) -> dict:
+    """Headline forecast / counterfactual numbers per model with bootstrap CIs."""
+    res = {}
+    for m, rec in cf.items():
+        sums = cf_sums(rec)
+        r: dict = {"n_seeds": len(rec["seeds"]), "n_trajectories": sums["C"],
+                   "n_params": rec["info"][0].get("n_params"),
+                   "train_seconds": float(np.mean([i.get("train_seconds", np.nan) for i in rec["info"]])),
+                   "val_nrmse": float(np.mean([i.get("best_val", np.nan) for i in rec["info"]]))}
+        base = sums.get("seq_train") or next(v for k, v in sums.items() if k in CATEGORIES)
+        # ordinary held-out forecasting: factual continuations at the branch points
+        fs = {"f2": base["f2"], "cnt": base["cnt"]}
+        r["forecast"] = bootstrap(lambda f2, cnt: _ratio(f2.sum(), cnt.sum()), fs, n_boot)
+        r["forecast_h"] = bootstrap(lambda f2, cnt: _ratio(f2, cnt), fs, n_boot)
+        r["forecast_h1"] = bootstrap(lambda f2, cnt: _ratio(f2[0], cnt[0]), fs, n_boot)
+        r["forecast_growth"] = growth_rate(np.asarray(r["forecast_h"]["value"]), 1.0)
+        for name in CATEGORIES:
+            if name not in sums:
+                continue
+            s = sums[name]
+            c = {}
+            c["cf"] = bootstrap(lambda cf2, cnt: _ratio(cf2.sum(), cnt.sum()), {"cf2": s["cf2"], "cnt": s["cnt"]}, n_boot)
+            c["cf_h"] = bootstrap(lambda cf2, cnt: _ratio(cf2, cnt), {"cf2": s["cf2"], "cnt": s["cnt"]}, n_boot)
+            c["ree"] = bootstrap(lambda eff2, n2: _ratio(eff2.sum(), n2.sum()), {"eff2": s["eff2"], "n2": s["n2"]}, n_boot)
+            c["ree_h"] = bootstrap(lambda eff2, n2: _ratio(eff2, n2), {"eff2": s["eff2"], "n2": s["n2"]}, n_boot)
+            c["gain"] = bootstrap(lambda nh2, n2: _ratio(nh2.sum(), n2.sum()), {"nh2": s["nh2"], "n2": s["n2"]}, n_boot)
+            c["cos"] = bootstrap(lambda cos, cos_n: cos.sum() / max(cos_n.sum(), 1.0), {"cos": s["cos"], "cos_n": s["cos_n"]}, n_boot)
+            c["sign"] = bootstrap(lambda sign, sign_n: sign.sum() / max(sign_n.sum(), 1.0),
+                                  {"sign": s["sign"], "sign_n": s["sign_n"]}, n_boot)
+            c["effect_size"] = float(_ratio(s["n2"].sum(), s["cnt"].sum()))
+            c["cf_growth"] = growth_rate(np.asarray(c["cf_h"]["value"]), 1.0)
+            c["n_branches"] = int(sums["masks"][name].sum())
+            r[name] = c
+        # dose-response: by intervention size
+        ids, idx, C = sums["ids"], np.unique(rec["traj"], return_inverse=True)[1], sums["C"]
+        for name in ("single", "step"):
+            mk = sums["masks"][name]
+            if not mk.any():
+                continue
+            levels = np.unique(np.round(np.abs(rec["mag"][mk]), 3))
+            by = {}
+            for lv in levels:
+                w = (mk & (np.abs(np.abs(rec["mag"]) - lv) < 5e-4)).astype(float)[None, :, None]
+                s2 = {"eff2": cluster_sums(rec["e_eff"] ** 2 * w, idx, C), "n2": cluster_sums(rec["n_eff"] ** 2 * w, idx, C),
+                      "nh2": cluster_sums(rec["n_eff_hat"] ** 2 * w, idx, C)}
+                by[f"{lv:g}"] = {"ree": bootstrap(lambda eff2, n2, nh2: _ratio(eff2.sum(), n2.sum()), s2, n_boot),
+                                 "gain": bootstrap(lambda eff2, n2, nh2: _ratio(nh2.sum(), n2.sum()), s2, n_boot),
+                                 "n": int(w.sum())}
+            r[name]["by_magnitude"] = by
+        # distance from the training data (all branches pooled, quartile bins of the kNN distance)
+        knn = rec["knn"].mean(0) if rec["knn"].ndim == 2 else rec["knn"]
+        edges = np.quantile(knn, [0, 0.25, 0.5, 0.75, 1.0])
+        bins = []
+        for b in range(4):
+            w = ((knn >= edges[b]) & (knn <= edges[b + 1] if b == 3 else knn < edges[b + 1])).astype(float)[None, :, None]
+            s2 = {"eff2": cluster_sums(rec["e_eff"] ** 2 * w, idx, C), "n2": cluster_sums(rec["n_eff"] ** 2 * w, idx, C),
+                  "cf2": cluster_sums(rec["e_cf"] ** 2 * w, idx, C), "cnt": cluster_sums(np.broadcast_to(w, rec["e_cf"].shape), idx, C)}
+            bins.append({"knn_lo": float(edges[b]), "knn_hi": float(edges[b + 1]),
+                         "ree": bootstrap(lambda eff2, n2, cf2, cnt: _ratio(eff2.sum(), n2.sum()), s2, n_boot),
+                         "cf": bootstrap(lambda eff2, n2, cf2, cnt: _ratio(cf2.sum(), cnt.sum()), s2, n_boot)})
+        r["by_distance"] = bins
+        if "leak_pre" in rec:   # causality probe: predicted "effect" before the intervention happens
+            r["acausal_leak"] = float(np.mean(rec["leak_pre"]))
+            post = float(np.mean(rec["leak_post"]))
+            r["acausal_ratio"] = float(np.mean(rec["leak_pre"]) / post) if post > 0 else 0.0
+        res[m] = r
+    return res
+
+
+# -----------------------------------------------------------------------------------------------
+# Planning statistics
+# -----------------------------------------------------------------------------------------------
+def plan_arrays(plan: dict) -> dict:
+    """Fill simulator failures, find the best known plan per task, attach regret terms."""
+    orc = plan["oracle"]
+    stack = [orc["J"][None]]
+    for m in plan["models"].values():
+        for v in m["variants"].values():
+            stack.append(v["J_true"])
+    allJ = np.concatenate(stack)                                   # [*, N]
+    worst = np.nanmax(np.where(np.isfinite(allJ), allJ, np.nan), axis=0)
+    J_star = np.nanmin(np.where(np.isfinite(allJ), allJ, np.nan), axis=0)
+    out = {"J_star": J_star, "J_oracle": orc["J"], "J_factual": orc["J_factual"], "worst": worst, "models": {}}
+    for mname, m in plan["models"].items():
+        mo = {}
+        for vname, v in m["variants"].items():
+            fail = ~np.isfinite(v["J_true"])
+            Jt = np.where(fail, worst[None], v["J_true"])          # a failed simulation counts as the worst plan seen
+            a = {"J_true": Jt, "J_model": v["J_model"], "regret": Jt - J_star[None],
+                 "viol": ((v["viol_true"] > 1e-6) | fail).astype(float), "fail": fail.astype(float),
+                 "gap": Jt - v["J_model"],                          # optimism at the model's own plan
+                 "bias_oracle": orc["J"][None] - m["at_oracle"]["J_model"],   # model error at a plan it did not choose
+                 "opt": v["J_model"] - m["at_oracle"]["J_model"],   # <= 0 if the planner optimised the model well
+                 "regret_oracle": Jt - orc["J"][None],
+                 "cost_true": np.where(fail, np.nan, v["cost_true"]), "pred_err": v["pred_err"]}
+            if "covered" in v:
+                a["covered"] = v["covered"]
+                a["radius"] = v["radius"]
+                a["cert"] = (Jt <= v["J_pess"] + 1e-9).astype(float)
+            mo[vname] = a
+        out["models"][mname] = mo
+    return out
+
+
+def plan_stats(plan: dict, n_boot: int) -> dict:
+    if not plan or not plan.get("models"):
+        return {}
+    arr = plan_arrays(plan)
+    N = len(arr["J_star"])
+    denom_all = np.maximum(arr["J_factual"] - arr["J_star"], 0.0)
+    res: dict = {"n_tasks": N, "oracle": {"J": float(np.nanmean(arr["J_oracle"])), "J_star": float(np.nanmean(arr["J_star"])),
+                                           "J_factual": float(np.nanmean(arr["J_factual"])),
+                                           "oracle_is_best": float(np.mean(arr["J_oracle"] <= arr["J_star"] + 1e-12))},
+                 "models": {}, "pooled": {}}
+
+    def summarise(a: dict, none: dict | None) -> dict:
+        S = a["J_true"].shape[0]
+        one = np.ones_like(a["J_true"])
+        d = np.broadcast_to(denom_all, a["J_true"].shape)
+        r = {"n_seeds": S}
+        for k in ("J_true", "J_model", "regret", "gap", "bias_oracle", "opt", "regret_oracle", "viol", "fail", "pred_err"):
+            r[k] = bootstrap(lambda x, n: x.sum() / n.sum(), {"x": a[k], "n": one}, n_boot)
+        r["norm_regret"] = bootstrap(lambda x, d: x.sum() / max(d.sum(), 1e-300), {"x": a["regret"], "d": d}, n_boot)
+        r["median_regret"] = float(np.median(a["regret"]))
+        r["median_gap"] = float(np.median(a["gap"]))
+        r["frac_optimistic"] = float(np.mean(a["gap"] > 0))
+        if "covered" in a:
+            r["plan_coverage"] = bootstrap(lambda x, n: x.sum() / n.sum(), {"x": a["covered"], "n": one}, n_boot)
+            r["certificate_valid"] = bootstrap(lambda x, n: x.sum() / n.sum(), {"x": a["cert"], "n": one}, n_boot)
+            r["radius"] = float(np.mean(a["radius"]))
+        if none is not None and none["regret"].shape == a["regret"].shape:
+            r["recovered"] = bootstrap(lambda x, y: 1.0 - x.sum() / max(y.sum(), 1e-300),
+                                       {"x": a["regret"], "y": none["regret"]}, n_boot)
+            r["viol_change"] = bootstrap(lambda x, y, n: (x.sum() - y.sum()) / n.sum(),
+                                         {"x": a["viol"], "y": none["viol"], "n": one}, n_boot)
+        return r
+
+    for mname, mo in arr["models"].items():
+        res["models"][mname] = {v: summarise(a, mo.get("none")) for v, a in mo.items()}
+    # pooled over learned models: (model, seed) pairs play the role of seeds
+    variants = sorted({v for mo in arr["models"].values() for v in mo})
+    keys = ("J_true", "J_model", "regret", "gap", "bias_oracle", "opt", "regret_oracle", "viol", "fail", "pred_err",
+            "covered", "radius", "cert")
+    for v in variants:
+        have = [m for m, mo in arr["models"].items() if v in mo and "none" in mo]
+        if not have:
+            continue
+        cat = {k: np.concatenate([arr["models"][m][v][k] for m in have]) for k in keys if all(k in arr["models"][m][v] for m in have)}
+        none = {k: np.concatenate([arr["models"][m]["none"][k] for m in have]) for k in ("regret", "viol")}
+        res["pooled"][v] = {**summarise(cat, none), "models": have}
+    return res
+
+
+def mpc_stats(plan: dict, n_boot: int) -> dict:
+    if not plan or not plan.get("models"):
+        return {}
+    out = {}
+    for mname, m in plan["models"].items():
+        for v, a in m["mpc"].items():
+            fail = ~np.isfinite(a["J_true"])
+            J = np.where(fail, np.nanmax(np.where(fail, np.nan, a["J_true"])) if (~fail).any() else np.nan, a["J_true"])
+            one = np.ones_like(J)
+            out.setdefault(mname, {})[v] = {
+                "J_true": bootstrap(lambda x, n: x.sum() / n.sum(), {"x": J, "n": one}, n_boot),
+                "viol": bootstrap(lambda x, n: x.sum() / n.sum(), {"x": ((a["viol_true"] > 1e-6) | fail).astype(float), "n": one}, n_boot),
+                "n_tasks": int(J.shape[1])}
+    return out
+
+
+def coverage_stats(plan: dict, alpha: float) -> dict:
+    """Empirical tube coverage: random programmes (in / out of the training box) vs. the planner's own plans."""
+    if not plan or not plan.get("models"):
+        return {}
+    out = {"target": 1 - alpha, "models": {}}
+    for mname, m in plan["models"].items():
+        rec: dict = {"open_loop": {}, "plans": {}}
+        for kind in m["summary"][0].get("open_loop", {}):
+            rec["open_loop"][kind] = {k: float(np.mean([s["open_loop"][kind][k] for s in m["summary"] if k in s["open_loop"][kind]]))
+                                      for k in ("coverage_train", "coverage_ood", "width_train", "width_ood", "q")
+                                      if any(k in s["open_loop"][kind] for s in m["summary"])}
+        for v, a in m["variants"].items():
+            if "covered" in a:
+                rec["plans"][v] = {"coverage": float(np.mean(a["covered"])), "n": int(a["covered"].size)}
+        rec["selected"] = {v: [s["variants"].get(v, {}).get("ltt", {}).get("lambda") for s in m["summary"]]
+                           for v in m["summary"][0]["variants"] if "ltt" in m["summary"][0]["variants"][v]}
+        rec["status"] = {v: [s["variants"].get(v, {}).get("status") for s in m["summary"]]
+                         for v in m["summary"][0]["variants"] if any(s["variants"].get(v, {}).get("status") for s in m["summary"])}
+        out["models"][mname] = rec
+    return out
+
+
+# -----------------------------------------------------------------------------------------------
+# Does forecast accuracy rank models the way intervention accuracy and control do?
+# -----------------------------------------------------------------------------------------------
+def rank_stats(cf: dict, plan: dict, n_boot: int) -> dict:
+    models = [m for m in cf]
+    if len(models) < 3:
+        return {"note": "fewer than three models: rank agreement undefined"}
+    S = min(len(cf[m]["seeds"]) for m in models)
+    sums = {m: cf_sums({**cf[m], **{k: cf[m][k][:S] for k in ("e_f", "e_cf", "e_eff", "n_eff", "n_eff_hat", "cos", "sign")}})
+            for m in models}
+    ids = sums[models[0]]["ids"]
+
+    def J(cat, key):
+        return np.stack([sums[m][cat][key] for m in models])
+    base = "seq_train" if all("seq_train" in sums[m] for m in models) else next(k for k in CATEGORIES if k in sums[models[0]])
+    A = {"f2": J(base, "f2").sum(-1), "cnt": J(base, "cnt").sum(-1)}
+    fa = lambda f2, cnt: _ratio(f2, cnt)  # noqa: E731
+    out = {"models": models, "n_seeds": S, "pairs": {}}
+    for cat in CATEGORIES:
+        if not all(cat in sums[m] for m in models):
+            continue
+        B = {"eff2": J(cat, "eff2").sum(-1), "n2": J(cat, "n2").sum(-1)}
+        out["pairs"][f"forecast_vs_ree_{cat}"] = rank_agreement_bootstrap(A, B, fa, lambda eff2, n2: _ratio(eff2, n2), n_boot)
+        Bc = {"cf2": J(cat, "cf2").sum(-1), "cnt": J(cat, "cnt").sum(-1)}
+        out["pairs"][f"forecast_vs_cf_{cat}"] = rank_agreement_bootstrap(A, Bc, fa, lambda cf2, cnt: _ratio(cf2, cnt), n_boot)
+    if plan and plan.get("models"):
+        arr = plan_arrays(plan)
+        pm = [m for m in models if m in arr["models"] and "none" in arr["models"][m]]
+        if len(pm) >= 3:
+            Sp = min(S, min(arr["models"][m]["none"]["regret"].shape[0] for m in pm))
+            task_traj = next(iter(plan["models"].values()))["variants"]["none"]["traj"][0]
+            col = np.searchsorted(ids, task_traj)
+            C = len(ids)
+
+            def scatter(key):
+                out_ = np.zeros((len(pm), Sp, C))
+                for j, m in enumerate(pm):
+                    out_[j][:, col] = arr["models"][m]["none"][key][:Sp]
+                return out_
+            cnt = np.zeros((len(pm), Sp, C))
+            cnt[:, :, col] = 1.0
+            Ap = {"f2": np.stack([sums[m][base]["f2"][:Sp].sum(-1) for m in pm]),
+                  "cnt": np.stack([sums[m][base]["cnt"][:Sp].sum(-1) for m in pm])}
+            Bree = None
+            for cat in ("seq_ood", "step", "single", "seq_train"):
+                if all(cat in sums[m] for m in pm):
+                    Bree = {"eff2": np.stack([sums[m][cat]["eff2"][:Sp].sum(-1) for m in pm]),
+                            "n2": np.stack([sums[m][cat]["n2"][:Sp].sum(-1) for m in pm])}
+                    ree_cat = cat
+                    break
+            mean = lambda x, n: x / max(n, 1.0)  # noqa: E731
+            for key in ("regret", "gap", "viol"):
+                Bp = {"x": scatter(key), "n": cnt}
+                r = rank_agreement_bootstrap(Ap, Bp, fa, mean, n_boot)
+                r["models"] = pm
+                out["pairs"][f"forecast_vs_plan_{key}"] = r
+                if Bree is not None:
+                    r2 = rank_agreement_bootstrap(Bree, Bp, lambda eff2, n2: _ratio(eff2, n2), mean, n_boot)
+                    r2["models"] = pm
+                    out["pairs"][f"ree_{ree_cat}_vs_plan_{key}"] = r2
+    return out
+
+
+def search_stats(search: dict) -> dict:
+    out = {}
+    for m, s in search.items():
+        final = s["curves"][..., -1]                                # [S, n_states, n_methods]
+        r = {"budget": int(s["budgets"][-1]), "methods": s["methods"], "n_states": int(final.shape[1]),
+             "mean_random_error": float(np.nanmean(s["mean_random"]))}
+        for i, name in enumerate(s["methods"]):
+            r[name] = {"max_error": float(np.nanmean(final[..., i])),
+                       "ratio_vs_random": float(np.nanmean(final[..., i] / final[..., 0])),
+                       "frac_beats_random": float(np.nanmean(final[..., i] > final[..., 0])),
+                       "curve": np.nanmean(s["curves"][..., i, :], axis=(0, 1)).tolist()}
+        r["budgets"] = s["budgets"].tolist()
+        out[m] = r
+    return out

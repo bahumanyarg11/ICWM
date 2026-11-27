@@ -67,15 +67,27 @@ class TrackTask:
         self.task_dims = np.unique(np.concatenate([self.track_dims, cdims])).astype(int)
 
     # -- instances ---------------------------------------------------------------------------
-    def make_reference(self, rng: np.random.Generator, obs0: np.ndarray, pool: np.ndarray | None = None) -> np.ndarray:
-        """Reference ``[H, Dt]`` for one instance.  ``pool[n, D]`` supplies reachable target states
-        (observations from training trajectories) for ``target.source == 'dataset'``."""
+    def make_reference(self, rng: np.random.Generator, obs0: np.ndarray, pool: np.ndarray | None = None,
+                       reachable: np.ndarray | None = None) -> np.ndarray:
+        """Reference ``[H, Dt]`` for one instance.
+
+        ``target.range``: a random level, approached at ``ramp`` per step.
+        ``target.source: dataset``: the values of a random training observation from ``pool[n, D]``.
+        ``target.source: reachable``: the trajectory ``reachable[H, D]`` of a hidden reference
+        programme simulated from the task state, so zero tracking error is attainable
+        (``at: final`` tracks only its end state)."""
         H = self.H
         parts = []
         donor = pool[rng.integers(len(pool))] if pool is not None else None
         for tr, idx in self.track_specs:
             tgt = tr.get("target", {})
             start = obs0[idx]
+            if tgt.get("source") == "reachable":
+                if reachable is None:
+                    raise ValueError("target.source=reachable needs a simulated reference trajectory")
+                parts.append(np.broadcast_to(reachable[-1, idx], (H, len(idx))).copy() if tgt.get("at") == "final"
+                             else reachable[:, idx].copy())
+                continue
             if "range" in tgt:
                 goal = np.full(len(idx), rng.uniform(*tgt["range"]))
             elif tgt.get("source") == "dataset":

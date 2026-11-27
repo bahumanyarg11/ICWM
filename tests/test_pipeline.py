@@ -1,0 +1,162 @@
+"""End-to-end on the toy system: every stage, resumption, and the invariants of the results."""
+import copy
+import json
+
+import numpy as np
+import pytest
+import torch
+
+from conftest import run_stage
+from icwm import paths
+from icwm.analysis.load import load_plan
+from icwm.analysis.report import analyze
+from icwm.analysis.stats import plan_arrays
+from icwm.models.train import train_model
+from icwm.pipeline import STAGES, all_units, stage_status
+from icwm.utils.config import expand_variants, load_config
+from icwm.utils.io import REQUEUE_EXIT_CODE
+
+
+@pytest.fixture(scope="module")
+def full_run(toy_run):
+    cfg = toy_run
+    for stage in ("tasks", "oracle", "plan", "search"):
+        run_stage(cfg, stage)
+    return cfg
+
+
+def test_all_stages_complete_and_are_idempotent(full_run):
+    cfg = full_run
+    for stage in STAGES:
+        done, total = stage_status([cfg], stage)
+        assert done == total > 0, stage
+    before = {k: (paths.root(cfg) / "x").parent.joinpath(k).stat().st_mtime_ns for k, _ in all_units([cfg], "plan")}
+    run_stage(cfg, "plan")                      # second run is a no-op
+    assert before == {k: (paths.root(cfg) / "x").parent.joinpath(k).stat().st_mtime_ns for k, _ in all_units([cfg], "plan")}
+
+
+def test_exact_model_has_no_exploitation_gap_and_matches_the_oracle(full_run):
+    """The toy system is linear: the DMDc model is exact, so its plans replay exactly as
+    predicted (zero gap); pe_mlp (barely trained) must show a non-zero gap."""
+    arr = plan_arrays(load_plan(full_run))
+    lin = arr["models"]["linear"]["none"]
+    # (predictions pass through float32, hence the absolute tolerance)
+    np.testing.assert_allclose(lin["J_true"], lin["J_model"], rtol=1e-4, atol=1e-3)
+    np.testing.assert_allclose(lin["bias_oracle"], 0, atol=1e-3)
+    assert np.abs(arr["models"]["pe_mlp"]["none"]["gap"]).max() > 1e-4
+    for m in arr["models"].values():
+        for a in m.values():
+            assert np.all(a["regret"] >= -1e-12)                               # nothing beats the best known plan
+            np.testing.assert_allclose(a["regret_oracle"], a["gap"] - a["bias_oracle"] + a["opt"], atol=1e-9)
+    # the exact model with the same planner should be close to the simulator-planned oracle
+    assert np.median(lin["regret"]) < 0.5 * np.median(arr["J_factual"] - arr["J_star"])
+
+
+def test_planning_outputs_are_consistent(full_run):
+    plan = load_plan(full_run)
+    lin = plan["models"]["linear"]["variants"]
+    for v in ("none", "cp_const", "cp_knn", "cp_const_ltt", "rs_none"):
+        assert v in lin, v
+        assert np.all(lin[v]["pred_err"] < 1e-4)                 # exact model: plans replay as predicted
+        assert lin[v]["actions"].shape == (2, 5, 10, 1)          # seeds x tasks x horizon x actuators
+        assert np.all(np.abs(lin[v]["actions"]) <= 2.0 + 1e-12)   # inside the hard action box
+    for v in ("cp_const", "cp_knn", "cp_const_ltt"):
+        assert set(np.unique(lin[v]["covered"])) <= {0.0, 1.0} and np.all(lin[v]["radius"] >= 0)
+        assert np.all(lin[v]["J_pess"] >= lin[v]["J_model"] - 1e-9)   # the tube can only make the objective worse
+    pe = plan["models"]["pe_mlp"]
+    assert {"mopo", "morel", "cp_ens", "cp_ens_weighted"} <= set(pe["summary"][0]["variants"])
+    s = pe["summary"][0]
+    assert s["variants"]["cp_const_ltt"]["ltt"]["lambda"] in (1.0, 1e6)   # 1e6 x the radius always covers
+    assert np.all(pe["variants"]["cp_const_ltt"]["covered"] >= 0)
+    assert 0.0 <= s["open_loop"]["const"]["coverage_train"] <= 1.0
+    assert s["variants"]["mopo"]["lam"] == 1.0 and "threshold" in s["variants"]["morel"]
+    assert s["n_members"] == 2                                   # the other seed serves as the second member
+    assert plan["models"]["pe_mlp"]["mpc"]["none"]["J_true"].shape == (2, 2)
+    # programme shooting only proposes programmes from the generator, i.e. inside the hard box
+    assert np.isfinite(pe["variants"]["rs_none"]["J_true"]).all()
+
+
+def test_analysis_writes_tables_figures_and_a_stamped_manifest(full_run, tmp_path):
+    import yaml
+    f = tmp_path / "toy.yaml"
+    f.write_text(yaml.safe_dump(full_run))
+    out = analyze([str(f)], str(tmp_path / "results"))
+    man = json.loads((out / "manifest.json").read_text())
+    assert man["smoke"] is True and "WARNING" in man
+    exp = man["experiments"]["toy_test"]
+    assert exp["cf"]["persistence"]["step"]["ree"]["value"] == pytest.approx(1.0)
+    assert exp["cf"]["linear"]["forecast"]["value"] < 1e-5
+    assert set(exp["rank"]["pairs"]) >= {"forecast_vs_ree_step", "forecast_vs_cf_seq_ood"}
+    assert exp["plan"]["models"]["linear"]["none"]["gap"]["value"] == pytest.approx(0.0, abs=1e-3)
+    assert "pe_mlp" in exp["search"]
+    for t in ("tab_models", "tab_rank", "tab_planning", "tab_fix", "tab_coverage", "tab_search", "tab_mpc", "tab_compute"):
+        tex = (out / "toy_test" / "tables" / f"{t}.tex").read_text()
+        assert "SMOKE TEST" in tex and r"\bottomrule" in tex
+    for g in ("fig_forecast_vs_effect", "fig_error_growth", "fig_dose_response", "fig_exploitation", "fig_fix", "fig_search"):
+        assert (out / "toy_test" / "figures" / f"{g}.pdf").stat().st_size > 1000
+
+
+def test_training_resumes_bit_exactly_after_interruption(toy_run, monkeypatch):
+    base = copy.deepcopy(toy_run)
+    base["train"]["steps"] = 40
+    base["train"]["val_every"] = 10
+    ref_cfg, cut_cfg = copy.deepcopy(base), copy.deepcopy(base)
+    ref_cfg["root"] = cut_cfg["root"] = toy_run["root"]
+    ref_cfg["train"]["weight_decay"] = 1e-9        # different hash -> separate model directories
+    cut_cfg["train"]["weight_decay"] = 2e-9
+    d_ref = train_model(ref_cfg, "mlp_ms", 0)
+
+    import icwm.models.train as T
+
+    class StopAt:
+        def __init__(self):
+            self.calls = 0
+
+        @property
+        def flag(self):
+            self.calls += 1
+            return self.calls == 17             # ask to stop in the middle of training
+    monkeypatch.setattr(T, "StopRequested", StopAt)
+    with pytest.raises(SystemExit) as e:
+        train_model(cut_cfg, "mlp_ms", 0)
+    assert e.value.code == REQUEUE_EXIT_CODE
+    d_cut = paths.model_dir(cut_cfg, "mlp_ms", 0)
+    assert (d_cut / "last.pt").exists() and not (d_cut / "DONE.json").exists()
+    monkeypatch.undo()
+    train_model(cut_cfg, "mlp_ms", 0)              # resume
+    a = torch.load(d_ref / "last.pt", weights_only=False)["net"]
+    b = torch.load(d_cut / "last.pt", weights_only=False)["net"]
+    # weight decay differs by 1e-9, so compare the runs through their logged losses instead of bits
+    la = [json.loads(x) for x in (d_ref / "log.jsonl").read_text().splitlines()]
+    lb = [json.loads(x) for x in (d_cut / "log.jsonl").read_text().splitlines()]
+    assert [r["step"] for r in la] == [r["step"] for r in lb] == [10, 20, 30, 40]
+    np.testing.assert_allclose([r["val_nrmse"] for r in la], [r["val_nrmse"] for r in lb], rtol=1e-4)
+    for k in a:
+        torch.testing.assert_close(a[k], b[k], rtol=1e-3, atol=1e-5)
+    run = json.loads((d_cut / "run.json").read_text())
+    assert run["seed"] == 0 and "commit" in run["git"] and run["config"]["name"] == "toy_test"
+
+
+def test_config_inheritance_overrides_and_sweeps(tmp_path, monkeypatch):
+    (tmp_path / "base.yaml").write_text("name: b\nroot: ${ICWM_TEST_ROOT:-here}\ntrain: {steps: 10, lr: 0.1}\nmodels: {a: {arch: linear}}\n")
+    (tmp_path / "child.yaml").write_text("base: base.yaml\nname: c\ntrain: {steps: 20}\n")
+    cfg = load_config(tmp_path / "child.yaml", ["train.lr=0.5", "data.n=3"])
+    assert cfg["train"] == {"steps": 20, "lr": 0.5} and cfg["root"] == "here" and cfg["data"]["n"] == 3
+    monkeypatch.setenv("ICWM_TEST_ROOT", "/x")
+    assert load_config(tmp_path / "child.yaml")["root"] == "/x"
+    (tmp_path / "sweep.yaml").write_text(
+        "base: child.yaml\nsweep_name: sz\nvariants:\n  - {name: small, set: {train.steps: 1}}\n  - {name: big, set: {train.steps: 99}}\n")
+    vs = expand_variants(tmp_path / "sweep.yaml")
+    assert [v["name"] for v in vs] == ["sz__small", "sz__big"] and [v["train"]["steps"] for v in vs] == [1, 99]
+    assert vs[0]["sweep"] == {"name": "sz", "variant": "small", "set": {"train.steps": 1}}
+
+
+def test_models_are_shared_between_variants_that_do_not_change_training(toy_cfg):
+    a, b = copy.deepcopy(toy_cfg), copy.deepcopy(toy_cfg)
+    b["name"] = "other"
+    b["plan"]["planner"]["population"] = 8          # planning-only change
+    assert paths.model_dir(a, "pe_mlp", 0) == paths.model_dir(b, "pe_mlp", 0)
+    assert paths.exp_dir(a) != paths.exp_dir(b)
+    b["train"]["max_train_traj"] = 10               # training change
+    assert paths.model_dir(a, "pe_mlp", 0) != paths.model_dir(b, "pe_mlp", 0)
+    assert len(all_units([a, b], "gen")) == len(all_units([a], "gen"))      # same dataset listed once

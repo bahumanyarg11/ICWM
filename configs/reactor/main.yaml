@@ -85,7 +85,8 @@ plan:
   rollout_chunk: 32768
   models: [linear, mlp_ms, koopman, pe_mlp, pe_gru, rssm, transformer, tno]
   task:                                 # power manoeuvre with rate and temperature limits
-    horizon: 40
+    horizon: 30
+    init_margin: 0.5
     track:
       - {var: n, scale: 0.02, ramp: 0.02, target: {range: [0.55, 1.02]}}
     action_smooth: 0.02
@@ -95,8 +96,8 @@ plan:
       - {name: power_rate, expr: {n: 1.0}, rate_max: 0.025, scale: 0.01}
       - {name: hot_leg,    expr: {T_cool: 2.0, T_in: -1.0}, max: 597.0, scale: 1.0}
       - {name: fuel_temp,  expr: {T_fuel: 1.0}, max: 915.0, scale: 5.0}
-  planner: {method: cem, population: 512, iters: 6, elites: 48, action_repeat: 2, init_std: 0.5, action_box: full}
-  oracle:  {method: cem, population: 256, iters: 10, elites: 24, action_repeat: 2, init_std: 0.5, chunk: 10}
+  planner: {method: cem, population: 512, iters: 12, elites: 50, action_repeat: 3, init_std: 0.5, action_box: full}
+  oracle:  {method: cem, population: 256, iters: 25, elites: 25, action_repeat: 3, init_std: 0.5, chunk: 10}
   conformal: {alpha: 0.1, delta: 0.1, calib_dist: [train, ood], floor: 0.1, knn_ref: 4000}
   variants:
     none:            {kind: none}
@@ -116,7 +117,7 @@ plan:
     variants: [none, cp_ens_ltt]
     n_tasks: 50
     replan_every: 2
-    planner: {population: 256, iters: 4}
+    planner: {population: 256, iters: 5}
 
 search:
   seed: 0
