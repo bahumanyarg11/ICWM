@@ -35,7 +35,7 @@ MODEL_LABEL = {"persistence": "Persistence", "linear": "Linear (DMDc)", "mlp_ms"
 VARIANT_LABEL = {"none": "No pessimism", "box": "Training action box", "ens_mean": "Ensemble mean",
                  "mopo": "Disagreement penalty (MOPO)", "morel": "Disagreement cut-off (MOReL)",
                  "cp_const": "Conformal tube, fixed width", "cp_ens": "Conformal tube, disagreement-scaled",
-                 "cp_knn": "Conformal tube, distance-scaled", "cp_ens_weighted": "Weighted conformal tube",
+                 "cp_knn": "Conformal tube, distance-scaled", "cp_ens_weighted": "Weighted conformal tube", "cp_ens_horizon": "Conformal trust horizon",
                  "cp_ens_ltt": "Planner-in-the-loop tube (disagreement)", "cp_const_ltt": "Planner-in-the-loop tube (fixed)",
                  "rs_none": "Programme shooting", "rs_cp_select": "Programme shooting + selection-adjusted tube"}
 CAT_LABEL = {"single": "single-step", "step": "sustained", "seq_train": "new sequence (in range)",
@@ -121,10 +121,13 @@ def write_tables(res: dict, out: Path, name: str, smoke: bool) -> None:
               "intervention type the counterfactual error (CF), response gain $\\|\\hat\\Delta\\|/\\|\\Delta\\|$ and cosine "
               "between predicted and true effect.", f"tab:models_detail:{name}",
               ["Model", "1-step", "Growth"] + [f"{h} {CAT_LABEL[c]}" for c in cats for h in ("CF", "Gain", "Cos")], rows, smoke)
-        rows = [[_lab(m), fmt(cf[m]["train_seconds"], 3), fmt(cf[m]["val_nrmse"]), fmt(cf[m].get("acausal_ratio"), 2)] for m in cf]
-        table(T / "tab_compute.tex", f"Measured training time per seed [s], validation error and the causality probe "
-              f"(predicted effect before the intervention relative to after; 0 for causal models), {tname}.",
-              f"tab:compute:{name}", ["Model", "Train [s]", "Val nRMSE", "Acausal ratio"], rows, smoke)
+        rows = [[_lab(m), fmt(cf[m]["train_seconds"], 3), fmt(cf[m]["val_nrmse"]), fmt(cf[m].get("acausal_ratio"), 2),
+                 fmt(cf[m].get("ranking", {}).get("spearman"), 2), fmt(cf[m].get("ranking", {}).get("top1"), 2)] for m in cf]
+        table(T / "tab_compute.tex", f"Measured training time per seed [s], validation error, the causality probe "
+              f"(predicted effect before the intervention relative to after; 0 for causal models) and action ranking "
+              f"(agreement between predicted and true ordering of the alternative actions at a branch point by their "
+              f"effect on the first key variable: Spearman $\\rho$ and top-1 match), {tname}.",
+              f"tab:compute:{name}", ["Model", "Train [s]", "Val nRMSE", "Acausal ratio", r"Rank $\rho$", "Top-1"], rows, smoke)
     if rk.get("pairs"):
         rows = []
         for k, r in rk["pairs"].items():
@@ -343,7 +346,7 @@ def write_figures(res: dict, raw: dict, out: Path, name: str, smoke: bool) -> No
                 x = np.arange(len(ms))
                 for i, (key, lab) in enumerate((("coverage_train", "random, in range"), ("coverage_ood", "random, out of range"))):
                     ax.bar(x + (i - 1) * 0.27, [cov["models"][m]["open_loop"].get(kind, {}).get(key, np.nan) for m in ms], 0.27, label=lab)
-                pv = [np.nanmean([p["coverage"] for v, p in cov["models"][m]["plans"].items() if v == f"cp_{kind}"] or [np.nan]) for m in ms]
+                pv = [cov["models"][m]["plans"].get(f"cp_{kind}", {}).get("coverage", np.nan) for m in ms]
                 ax.bar(x + 0.27, pv, 0.27, label="planner's plans (open-loop calibration)")
                 ax.axhline(cov["target"], color="k", ls="--", lw=0.7)
                 ax.set_xticks(x, [MODEL_LABEL.get(m, m) for m in ms], rotation=30, ha="right", fontsize=6)

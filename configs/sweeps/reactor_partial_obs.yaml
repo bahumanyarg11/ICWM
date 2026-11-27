@@ -1,0 +1,26 @@
+# Partial observability: only plant instrumentation is observed (power, hot/cold leg, rod, flow);
+# precursors, iodine, xenon and fuel temperature are hidden, so history matters.
+base: ../reactor/main.yaml
+sweep_name: reactor_partial_obs
+stages: [gen, train, eval, tasks, oracle, plan]
+only_models: [linear, mlp_ms, pe_mlp, pe_gru, rssm, transformer]
+train: {seeds: [0, 1, 2]}
+plan:
+  variants:
+    none:       {kind: none}
+    cp_ens_ltt: {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
+  mpc: {variants: []}
+variants:
+  - name: full
+    set: {}
+  - name: partial
+    set:
+      sim.obs_mode: partial
+      data.name: reactor_partial_v1
+      data.n_traj: 4000
+      models.linear.delays: 4
+      eval.key_vars: [n, T_hot]
+      plan.task.constraints:
+        - {name: overpower,  expr: {n: 1.0}, max: 1.03, scale: 0.01}
+        - {name: power_rate, expr: {n: 1.0}, rate_max: 0.025, scale: 0.01}
+        - {name: hot_leg,    expr: {T_hot: 1.0}, max: 597.0, scale: 1.0}

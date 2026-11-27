@@ -64,7 +64,8 @@ def test_planning_outputs_are_consistent(full_run):
         assert set(np.unique(lin[v]["covered"])) <= {0.0, 1.0} and np.all(lin[v]["radius"] >= 0)
         assert np.all(lin[v]["J_pess"] >= lin[v]["J_model"] - 1e-9)   # the tube can only make the objective worse
     pe = plan["models"]["pe_mlp"]
-    assert {"mopo", "morel", "cp_ens", "cp_ens_weighted"} <= set(pe["summary"][0]["variants"])
+    assert {"mopo", "morel", "cp_ens", "cp_ens_weighted", "cp_ens_horizon"} <= set(pe["summary"][0]["variants"])
+    assert pe["summary"][0]["variants"]["cp_ens_horizon"]["tau"] > 0
     s = pe["summary"][0]
     assert s["variants"]["cp_const_ltt"]["ltt"]["lambda"] in (1.0, 1e6)   # 1e6 x the radius always covers
     assert np.all(pe["variants"]["cp_const_ltt"]["covered"] >= 0)

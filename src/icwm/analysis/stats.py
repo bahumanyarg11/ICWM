@@ -117,12 +117,47 @@ def cf_stats(cf: dict, n_boot: int, dt: float) -> dict:
                          "ree": bootstrap(lambda eff2, n2, cf2, cnt: _ratio(eff2.sum(), n2.sum()), s2, n_boot),
                          "cf": bootstrap(lambda eff2, n2, cf2, cnt: _ratio(cf2.sum(), cnt.sum()), s2, n_boot)})
         r["by_distance"] = bins
+        if "kv_true" in rec:    # does the model order the alternative actions at a branch point correctly?
+            r["ranking"] = action_ranking(rec, idx, C, n_boot)
         if "leak_pre" in rec:   # causality probe: predicted "effect" before the intervention happens
             r["acausal_leak"] = float(np.mean(rec["leak_pre"]))
             post = float(np.mean(rec["leak_post"]))
             r["acausal_ratio"] = float(np.mean(rec["leak_pre"]) / post) if post > 0 else 0.0
         res[m] = r
     return res
+
+
+def action_ranking(rec: dict, idx: np.ndarray, C: int, n_boot: int) -> dict:
+    """Decision-relevant counterfactual accuracy: at each branch point the alternative action
+    sequences are ranked by their effect on the first key variable at the end of the horizon.
+    Reports the Spearman correlation between predicted and true ranking and how often the
+    model picks the alternative with the largest true effect."""
+    from scipy.stats import rankdata
+    true = rec["kv_true"][0, :, -1, 0] if rec["kv_true"].ndim == 4 else rec["kv_true"][:, -1, 0]
+    pred = rec["kv_pred"][:, :, -1, 0]                                   # [S, M]
+    key = rec["traj"].astype(np.int64) * 100000 + rec["t0"].astype(np.int64)
+    _, group = np.unique(key, return_inverse=True)
+    S = pred.shape[0]
+    rho, top, cl = [], [], []
+    for g in range(group.max() + 1):
+        m = np.nonzero(group == g)[0]
+        if len(m) < 3 or np.ptp(true[m]) == 0:
+            continue
+        rt = rankdata(true[m])
+        rp = rankdata(pred[:, m], axis=1)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            c = ((rp - rp.mean(1, keepdims=True)) * (rt - rt.mean())).sum(1) / np.sqrt(
+                ((rp - rp.mean(1, keepdims=True)) ** 2).sum(1) * ((rt - rt.mean()) ** 2).sum())
+        rho.append(np.nan_to_num(c))                                     # constant prediction: no ranking skill
+        top.append((pred[:, m].argmax(1) == true[m].argmax()).astype(float))
+        cl.append(idx[m[0]])
+    if not rho:
+        return {}
+    rho, top, cl = np.stack(rho, 1), np.stack(top, 1), np.array(cl)       # [S, G]
+    sums = {"rho": cluster_sums(rho, cl, C), "top": cluster_sums(top, cl, C), "n": cluster_sums(np.ones_like(rho), cl, C)}
+    return {"spearman": bootstrap(lambda rho, top, n: rho.sum() / max(n.sum(), 1.0), sums, n_boot),
+            "top1": bootstrap(lambda rho, top, n: top.sum() / max(n.sum(), 1.0), sums, n_boot),
+            "n_points": int(rho.shape[1]), "candidates": int(np.bincount(group).max())}
 
 
 # -----------------------------------------------------------------------------------------------

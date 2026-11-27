@@ -1,0 +1,16 @@
+# Fallback for the fusion domain: fewer trajectories, three learned models, three seeds.
+base: main.yaml
+name: torax_trimmed
+only_models: [persistence, linear, pe_mlp, transformer, fno]
+data: {name: torax_trimmed_v1, n_traj: 2000}
+train: {seeds: [0, 1, 2]}
+plan:
+  n_tasks: 60
+  n_calib_tasks: 60
+  variants:
+    none:         {kind: none}
+    mopo:         {kind: mopo, lambdas: [0.3, 1, 3, 10, 30]}
+    cp_ens:       {kind: conformal, scale: ens, calib: open}
+    cp_ens_ltt:   {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 1, 2, 4, 8]}
+  mpc: {variants: []}
+search: {n_states: 6, models: [pe_mlp]}

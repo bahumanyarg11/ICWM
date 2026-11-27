@@ -29,7 +29,7 @@ from icwm.data.dataset import load_dataset
 from icwm.data.generate import n_shards
 from icwm.models.train import load_trained, pick_device, set_cpu_threads
 from icwm.planning.planner import plan
-from icwm.planning.run import Predictor, TaskSet, _box, uncertainty
+from icwm.planning.run import Predictor, TaskSet, _box, guard_config, uncertainty
 from icwm.sims.base import make_sim
 from icwm.utils.io import provenance, rng_for, save_npz, write_json
 
@@ -39,6 +39,8 @@ def run_search(cfg: dict, mname: str, seed: int) -> Path:
     if (out / "DONE.json").exists():
         return out
     scfg = cfg["search"]
+    out.mkdir(parents=True, exist_ok=True)
+    guard_config(out, [cfg["sim"], cfg["data"], scfg, cfg["plan"]["task"], paths.model_key(cfg, mname), cfg["train"]["seeds"]])
     set_cpu_threads()
     dev = pick_device(cfg["train"].get("device"))
     ds = load_dataset(paths.data_dir(cfg), ["train", "test"], expect_shards=n_shards(cfg["data"]))

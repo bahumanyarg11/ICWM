@@ -1,0 +1,59 @@
+# Plumbing check only (see configs/smoke/reactor.yaml).  Numbers are meaningless.
+base: ../torax/main.yaml
+name: smoke_torax
+smoke: true
+data:
+  name: smoke_torax_v1
+  n_traj: 24
+  traj_len: 30
+  shard_size: 8
+  splits: {train: 0.5, val: 0.1, calib: 0.2, test: 0.2}
+  branch:
+    horizon: 8
+    min_t: 8
+    points_per_traj: {train: 1, val: 0, calib: 2, test: 1}
+    kinds:
+      test:
+        - {kind: single, mag: 1.0}
+        - {kind: step, mag: 1.0}
+        - {kind: seq, dist: train}
+        - {kind: seq, dist: ood}
+train:
+  seeds: [0, 1]
+  steps: 100
+  batch: 32
+  warmup: 10
+  window: 8
+  context: 4
+  val_every: 50
+  val_horizon: 8
+  val_windows: 32
+  ckpt_every: 50
+models:
+  persistence: {arch: persistence}
+  linear:      {arch: linear, ridge: 1.0e-2}
+  mlp_ms:      {arch: mlp_ms, hidden: 32, layers: 2, rollout_train: 4}
+  koopman:     {arch: koopman, latent: 16, hidden: 32, layers: 1, rollout_train: 4}
+  pe_mlp:      {arch: pe_mlp, ensemble: 2, hidden: 32, layers: 2}
+  pe_gru:      {arch: pe_gru, ensemble: 2, hidden: 32}
+  rssm:        {arch: rssm, deter: 32, stoch: 8, hidden: 32}
+  transformer: {arch: transformer, width: 32, depth: 1, heads: 2, ctx: 12}
+  tno:         {arch: tno, width: 16, modes: 4, depth: 2, window: 8}
+  fno:         {arch: fno, width: 16, modes: 6, depth: 2, rollout_train: 2}
+eval: {horizon: 8, pre_steps: 2, knn_ref: 200}
+plan:
+  n_tasks: 3
+  n_calib_tasks: 2
+  models: [pe_mlp, fno]
+  task: {horizon: 8}
+  planner: {population: 16, iters: 2, elites: 4}
+  oracle: {chunk: 3}
+  conformal: {knn_ref: 100, alpha: 0.3, delta: 0.5}
+  variants:
+    mopo: {kind: mopo, lambdas: [1]}
+    cp_ens_ltt: {kind: conformal, scale: ens, calib: ltt, lambdas: [100]}
+    cp_const_ltt: {kind: conformal, scale: const, calib: ltt, lambdas: [100]}
+    rs_none: {kind: none, planner: {method: programme, population: 4, dist: ood}}
+    rs_cp_select: {kind: conformal, scale: ens, calib: selection, planner: {method: programme, population: 4, dist: ood}}
+  mpc: {variants: [none], n_tasks: 2, replan_every: 4, planner: {population: 8, iters: 1}}
+search: {n_states: 1, horizon: 8, budget: 8, population: 4, models: [pe_mlp]}

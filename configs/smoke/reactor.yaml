@@ -37,12 +37,12 @@ models:
 eval: {horizon: 16, pre_steps: 3, knn_ref: 500}
 plan:
   n_tasks: 6
-  n_calib_tasks: 24
+  n_calib_tasks: 5
   models: [linear, pe_mlp, tno]
   task: {horizon: 16}
   planner: {population: 32, iters: 2, elites: 6}
   oracle: {population: 16, iters: 2, elites: 4, chunk: 3}
-  conformal: {knn_ref: 200}
+  conformal: {knn_ref: 200, alpha: 0.3, delta: 0.5}
   variants:
     mopo: {kind: mopo, lambdas: [1, 10]}
     cp_ens_ltt: {kind: conformal, scale: ens, calib: ltt, lambdas: [1, 100]}

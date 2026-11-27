@@ -1,0 +1,15 @@
+# Training with counterfactual branches, at a matched number of simulated transitions (4000 trajectories x (160 + 40 branch steps) = 5000 x 160).
+base: ../reactor/main.yaml
+sweep_name: reactor_cf_training
+stages: [gen, train, eval, tasks, oracle, plan]
+only_models: [linear, mlp_ms, pe_mlp, transformer, tno]
+train: {seeds: [0, 1, 2]}
+plan:
+  variants:
+    none:       {kind: none}
+    cp_ens_ltt: {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
+  mpc: {variants: []}
+variants:
+  - {name: base_same_traj, set: {train.max_train_traj: 4000}}
+  - {name: base_matched, set: {train.max_train_traj: 5000}}
+  - {name: with_branches, set: {train.max_train_traj: 4000, train.use_branches: true}}

@@ -1,0 +1,15 @@
+# Training-set size on the fusion domain.
+base: ../torax/main.yaml
+sweep_name: torax_data_size
+stages: [gen, train, eval, tasks, oracle, plan]
+only_models: [linear, mlp_ms, pe_mlp, transformer, fno]
+train: {seeds: [0, 1, 2]}
+plan:
+  variants:
+    none:       {kind: none}
+    cp_ens_ltt: {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 1, 2, 4, 8]}
+  mpc: {variants: []}
+variants:
+  - {name: n200, set: {train.max_train_traj: 200}}
+  - {name: n800, set: {train.max_train_traj: 800}}
+  - {name: n3500, set: {train.max_train_traj: null}}

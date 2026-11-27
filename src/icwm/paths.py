@@ -45,6 +45,19 @@ def eval_dir(cfg: dict, mname: str, seed: int) -> Path:
     return root(cfg) / "eval" / cfg["data"]["name"] / model_key(cfg, mname) / f"seed{seed}" / f"eval-{key}"
 
 
+def task_dir(cfg: dict) -> Path:
+    """Task sets (states, references) depend only on data and task definition: shared by variants."""
+    pc = cfg["plan"]
+    ctx = max(int(train_cfg(cfg, m)["context"]) for m in cfg["models"])
+    key = config_hash([cfg["sim"], cfg["data"], pc["task"], pc["n_tasks"], pc.get("n_calib_tasks"), ctx])
+    return root(cfg) / "tasks" / cfg["data"]["name"] / key
+
+
+def oracle_dir(cfg: dict) -> Path:
+    pc = cfg["plan"]
+    return task_dir(cfg) / f"oracle-{config_hash([pc['oracle'], pc.get('seed', 0)])}"
+
+
 def exp_dir(cfg: dict) -> Path:
     """Planning / search / conformal results of one experiment (or sweep variant)."""
     return root(cfg) / "exp" / cfg["name"]

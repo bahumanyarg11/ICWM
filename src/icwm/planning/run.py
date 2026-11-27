@@ -58,7 +58,7 @@ class TaskSet:
     # -- construction / cache ---------------------------------------------------------------------
     @staticmethod
     def cache_path(cfg: dict, split: str) -> Path:
-        return paths.exp_dir(cfg) / "tasks" / f"{split}.pkl"
+        return paths.task_dir(cfg) / f"{split}.pkl"
 
     @classmethod
     def build(cls, cfg: dict, ds: Dataset, split: str, n_tasks: int, sim: Simulator) -> "TaskSet":
@@ -282,12 +282,16 @@ class Variant:
     ens_mean   objective on the member-mean prediction (ensembling without pessimism)
     mopo       + lam * mean disagreement                      (soft penalty, Yu et al. 2020)
     morel      + kappa if disagreement ever exceeds a threshold (hard truncation, Kidambi et al. 2020)
-    conformal  worst-case objective inside a calibrated tube (cost inflated, constraints tightened)
+    conformal  worst-case objective inside a calibrated tube (cost inflated, constraints tightened);
+               with ``mode: horizon`` the tube is used instead to cut each plan's horizon where its
+               width exceeds ``tau`` (state-dependent trust horizon, in the spirit of HALT): cost
+               and constraints count only up to that step and the last trusted cost is held.
     """
 
     def __init__(self, name: str, vcfg: dict, pred: Predictor, task: TrackTask, tube: Tube | None = None,
-                 lam: float = 0.0, thr: float = float("inf")):
+                 lam: float = 0.0, thr: float = float("inf"), tau: float | None = None):
         self.name, self.v, self.pred, self.task, self.tube, self.lam, self.thr = name, vcfg, pred, task, tube, lam, thr
+        self.tau = tau
         self.kind = vcfg["kind"]
         self.need_members = self.kind in ("ens_mean", "mopo", "morel") or (tube is not None and tube.kind == "ens")
 
@@ -299,7 +303,10 @@ class Variant:
         radius = None
         if self.tube is not None:
             radius = self.tube.q * self.tube.sigma(self.pred, mean, members, act_phys, tb.obs0)
-        out = self.task.objective(plan_mean, act_n, tb, radius)
+        if self.tau is not None:
+            out = self._trust_horizon_objective(plan_mean, act_n, tb, radius)
+        else:
+            out = self.task.objective(plan_mean, act_n, tb, radius)
         J = out["J"]
         if self.kind in ("mopo", "morel"):
             u = uncertainty(members, self.pred.wm.norm.obs_std)
@@ -307,6 +314,20 @@ class Variant:
         raw = self.task.objective(plan_mean, act_n, tb, None) if radius is not None else out
         return {"J_pess": J, "J_model": raw["J"], "cost_model": raw["cost"], "viol_model": raw["viol"],
                 "mean": plan_mean, "radius": radius}
+
+    def _trust_horizon_objective(self, mean, act_n, tb: TaskBatch, radius) -> dict:
+        td = torch.as_tensor(self.task.task_dims, device=mean.device)
+        std = torch.as_tensor(self.pred.wm.norm.obs_std, dtype=mean.dtype, device=mean.device)
+        width = (radius / std)[..., td].mean(-1)                               # [N, P, H]
+        trusted = (width <= self.tau).to(mean.dtype).cumprod(-1)
+        c = self.task.stage_cost(mean, act_n, tb)
+        last = (trusted.sum(-1, keepdim=True) - 1).clamp(min=0).long()
+        held = c.gather(-1, last)                                              # cost at the last trusted step
+        cost = (trusted * c + (1 - trusted) * held).mean(-1)
+        g = self.task.constraints(mean, tb)
+        viol = torch.relu(g) * trusted[..., None]
+        pen = self.task.mu * (viol + viol ** 2).sum(-1).mean(-1) if g.shape[-1] else torch.zeros_like(cost)
+        return {"J": cost + pen, "cost": cost, "viol": viol.flatten(-2).amax(-1) if g.shape[-1] else torch.zeros_like(cost)}
 
     def objective(self, ts: TaskSet, ctx_obs, ctx_act, tb: TaskBatch):
         return lambda act_n: self.evaluate(ts, ctx_obs, ctx_act, tb, act_n)["J_pess"]
@@ -357,7 +378,8 @@ def run_open_loop(var: Variant, ts: TaskSet, sim: Simulator, states: list, pcfg:
     out.update(actions=act_phys, n_eval=np.full(ts.N, n_eval), plan_seconds=np.full(ts.N, plan_seconds / ts.N))
     err = np.abs(ev["mean"][:, 0].cpu().numpy() - true)
     td = ts.task.task_dims
-    out["pred_err"] = np.nanmax((err / var.pred.wm.norm.obs_std)[..., td].reshape(ts.N, -1), 1)
+    scaled = (err / var.pred.wm.norm.obs_std)[..., td].reshape(ts.N, -1)
+    out["pred_err"] = np.where(np.isfinite(scaled).all(1), np.nan_to_num(scaled).max(1), np.nan)
     if ev["radius"] is not None:
         rad = ev["radius"][:, 0].cpu().numpy()
         ok = np.isfinite(true).all((1, 2))
@@ -422,11 +444,21 @@ def run_mpc(var: Variant, ts: TaskSet, sim: Simulator, states: list, pcfg: dict,
 # ---------------------------------------------------------------------------------------------
 # Open-loop conformal calibration on random programmes
 # ---------------------------------------------------------------------------------------------
-def calibration_rollouts(pred: Predictor, split: Split, H: int, dists: list[str], need_members: bool, obs_mid=None):
-    """Model errors on the ``seq`` branches of a split: returns dict with err [n, H, D] etc."""
+def calibration_rollouts(pred: Predictor, split: Split, H: int, dists: list[str], need_members: bool,
+                         max_traj: int | None = None, exclude_traj: np.ndarray | None = None):
+    """Model predictions on the ``seq`` branches of a split.
+
+    ``exclude_traj``: trajectory ids that must not be used (the calibration *tasks*, so that the
+    open-loop tube and the planner-in-the-loop test use disjoint trajectories).  ``max_traj``:
+    use only the first so many remaining trajectories (calibration-set-size ablation)."""
     K = pred.wm.context
     want = [int(d == "ood") for d in dists]
-    sel = np.nonzero((split.br_kind == KINDS.index("seq")) & np.isin(split.br_dist, want))[0]
+    allowed = np.ones(len(split), dtype=bool)
+    if exclude_traj is not None:
+        allowed &= ~np.isin(split.traj_id, exclude_traj)
+    if max_traj:
+        allowed &= np.cumsum(allowed) <= max_traj
+    sel = np.nonzero((split.br_kind == KINDS.index("seq")) & np.isin(split.br_dist, want) & allowed[split.br_row])[0]
     if len(sel) == 0:
         raise ValueError(f"split '{split.name}' has no 'seq' branches with dist in {dists}")
     b_obs, b_act = branch_sequences(split, K - 1)
@@ -439,13 +471,15 @@ def calibration_rollouts(pred: Predictor, split: Split, H: int, dists: list[str]
             "true": b_obs[:, K:K + H], "traj": split.traj_id[split.br_row[sel]], "dist": split.br_dist[sel]}
 
 
-def calibrate_open_loop(cfg: dict, pred: Predictor, ds: Dataset, task: TrackTask, kinds: list[str]) -> dict:
+def calibrate_open_loop(cfg: dict, pred: Predictor, ds: Dataset, task: TrackTask, kinds: list[str],
+                        exclude_traj: np.ndarray | None = None) -> dict:
     """Split-conformal tubes from the calibration split; coverage checked on the test split."""
     ccfg = cfg["plan"]["conformal"]
     alpha, H = float(ccfg["alpha"]), task.H
     dists = ccfg.get("calib_dist", ["train", "ood"])
     need_members = "ens" in kinds
-    cal = calibration_rollouts(pred, ds.splits["calib"], H, dists, need_members)
+    max_traj = ccfg.get("max_calib_traj")
+    cal = calibration_rollouts(pred, ds.splits["calib"], H, dists, need_members, max_traj, exclude_traj)
     tst = calibration_rollouts(pred, ds.splits["test"], H, ["train", "ood"], need_members)
     err = np.abs(cal["mean"][:, 0].cpu().numpy() - cal["true"])
     # two halves by trajectory: one fits the shape of the tube, the other its size
@@ -461,7 +495,9 @@ def calibrate_open_loop(cfg: dict, pred: Predictor, ds: Dataset, task: TrackTask
         q = conformal_quantile(scores[~fit], alpha)
         sig_t = tube.sigma(pred, tst["mean"], tst["members"], tst["act"], tst["obs0"])[:, 0].cpu().numpy()
         scores_t = tube_scores(err_t, sig_t, td)
-        rec = {"q": q, "scores_cal": scores[~fit], "scores_test": scores_t, "test_dist": tst["dist"]}
+        # width of the calibrated tube at the end of the horizon, per calibration rollout (trust-horizon threshold)
+        width = (q * sig[~fit] / pred.wm.norm.obs_std)[..., td].mean(-1)[:, -1] if np.isfinite(q) else np.zeros(0)
+        rec = {"q": q, "scores_cal": scores[~fit], "scores_test": scores_t, "test_dist": tst["dist"], "width_final": width}
         for dname, dval in (("train", 0), ("ood", 1)):
             m = tst["dist"] == dval
             if m.any():
@@ -469,7 +505,7 @@ def calibrate_open_loop(cfg: dict, pred: Predictor, ds: Dataset, task: TrackTask
                 rec[f"width_{dname}"] = float(np.mean((q * sig_t[m] / pred.wm.norm.obs_std)[..., td]))
         out["tubes"][kind] = rec
     if need_members or pred.has_members:
-        calm = calibration_rollouts(pred, ds.splits["calib"], H, dists, True)
+        calm = calibration_rollouts(pred, ds.splits["calib"], H, dists, True, max_traj, exclude_traj)
         out["u_max"] = uncertainty(calm["members"], pred.wm.norm.obs_std)[:, 0].amax(-1).cpu().numpy()
     return out
 
@@ -505,13 +541,28 @@ def density_ratio(x_cal: np.ndarray, x_plan: np.ndarray, clip: float = 50.0, l2:
 # ---------------------------------------------------------------------------------------------
 # Stage entry points
 # ---------------------------------------------------------------------------------------------
+def guard_config(out: Path, key) -> None:
+    """Refuse to mix partial results of two different configurations in one directory."""
+    from icwm.utils.config import config_hash
+    f, h = out / "config_hash.txt", config_hash(key)
+    if f.exists() and f.read_text().strip() != h:
+        raise RuntimeError(f"{out} holds partial results of a different configuration. "
+                           "Give the experiment a new `name`, or delete that directory.")
+    f.write_text(h)
+
+
+def ccfg_n_tasks(pc: dict) -> int | None:
+    """Number of calibration tasks used for planner-in-the-loop calibration (default: all built)."""
+    return pc["conformal"].get("ltt_tasks")
+
+
 def _contexts(cfg: dict) -> int:
     return max(int(paths.train_cfg(cfg, m)["context"]) for m in cfg["models"])
 
 
 def run_tasks(cfg: dict) -> Path:
     """Stage ``tasks``: build and cache the test and calibration task sets (states, references)."""
-    done = paths.exp_dir(cfg) / "tasks" / "DONE.json"
+    done = paths.task_dir(cfg) / "DONE.json"
     if done.exists():
         return done
     pc = cfg["plan"]
@@ -525,7 +576,7 @@ def run_tasks(cfg: dict) -> Path:
 
 
 def n_test_tasks(cfg: dict) -> int:
-    f = paths.exp_dir(cfg) / "tasks" / "DONE.json"
+    f = paths.task_dir(cfg) / "DONE.json"
     return int(read_json(f)["n_test"]) if f.exists() else int(cfg["plan"]["n_tasks"])
 
 
@@ -541,7 +592,7 @@ def run_oracle(cfg: dict, chunk: int) -> Path:
     run directly in the simulator.  Either way the analysis uses the best plan known per
     task (oracle or any replayed model plan) as the reference for regret.
     """
-    out = paths.exp_dir(cfg) / "oracle" / f"test_{chunk:04d}.npz"
+    out = paths.oracle_dir(cfg) / f"test_{chunk:04d}.npz"
     if out.exists():
         return out
     set_cpu_threads()
@@ -598,7 +649,7 @@ def _subset(ts: TaskSet, idx: np.ndarray) -> TaskSet:
 
 
 def load_oracle(cfg: dict) -> dict:
-    files = sorted((paths.exp_dir(cfg) / "oracle").glob("test_*.npz"))
+    files = sorted(paths.oracle_dir(cfg).glob("test_*.npz"))
     if len(files) != oracle_chunks(cfg):
         raise FileNotFoundError(f"oracle stage incomplete: {len(files)}/{oracle_chunks(cfg)} chunks")
     parts = [dict(np.load(f)) for f in files]
@@ -611,6 +662,7 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
         return out
     out.mkdir(parents=True, exist_ok=True)
     pc = cfg["plan"]
+    guard_config(out, [cfg["sim"], cfg["data"], pc, paths.model_key(cfg, mname), cfg["train"]["seeds"]])
     set_cpu_threads()
     dev = pick_device(cfg["train"].get("device"))
     ds = load_dataset(paths.data_dir(cfg), None, expect_shards=n_shards(cfg["data"]))
@@ -626,7 +678,9 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
     pred = Predictor(wm, others, ref, int(pc.get("rollout_chunk", 16384)))
     sim = make_sim(cfg["sim"])
     ts_test = TaskSet.load(cfg, ds, "test", dev)
-    ts_cal = TaskSet.load(cfg, ds, "calib", dev)
+    ts_cal_all = TaskSet.load(cfg, ds, "calib", dev)
+    cal_task_traj = ts_cal_all.traj          # never used for open-loop calibration
+    ts_cal = ts_cal_all if ccfg_n_tasks(pc) is None else _subset(ts_cal_all, np.arange(min(ccfg_n_tasks(pc), ts_cal_all.N)))
     task = ts_test.task
     if not pred.has_members:
         skipped = [n for n, v in variants.items() if v["kind"] in ("ens_mean", "mopo", "morel") or v.get("scale") == "ens"]
@@ -634,11 +688,13 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
         tube_kinds = [k for k in tube_kinds if k != "ens"]
         print(f"[plan] no ensemble members available for {mname}: skipping {skipped}", flush=True)
     seed0 = int(pc.get("seed", 0)) * 1000 + seed
+    t_start = time.time()
     summary: dict = {"model": mname, "seed": seed, "n_members": (len(others) + 1 if others else (wm.net.E if wm.net.is_ensemble else 1)),
                      "variants": {}}
 
     # 1. open-loop calibration on random programmes ------------------------------------------------
-    cal = calibrate_open_loop(cfg, pred, ds, task, tube_kinds) if (tube_kinds or pred.has_members) else {"tubes": {}}
+    cal = (calibrate_open_loop(cfg, pred, ds, task, tube_kinds, cal_task_traj)
+           if (tube_kinds or pred.has_members) else {"tubes": {}})
     save_npz(out / "calibration.npz", base=cal.get("base", np.zeros(0)),
              **{f"{k}__{f}": v[f] for k, v in cal["tubes"].items() for f in ("scores_cal", "scores_test", "test_dist")})
     summary["open_loop"] = {k: {f: v[f] for f in v if f.startswith(("q", "coverage", "width"))} for k, v in cal["tubes"].items()}
@@ -690,7 +746,8 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
                 tube = base_tube.with_q(q)
             elif mode == "weighted":    # weighted CP with a density ratio towards unconstrained plans
                 r0 = run("none", Variant("none", {"kind": "none"}, pred, task), ts_cal, "calib")
-                calr = calibration_rollouts(pred, ds.splits["calib"], task.H, ccfg.get("calib_dist", ["train", "ood"]), False)
+                calr = calibration_rollouts(pred, ds.splits["calib"], task.H, ccfg.get("calib_dist", ["train", "ood"]), False,
+                                            ccfg.get("max_calib_traj"), cal_task_traj)
                 keep = np.array([rng_for(int(cfg["data"]["seed"]), "calib-half", int(i)).random() >= 0.5 for i in calr["traj"]])
                 x_cal = plan_features(wm.norm.n_obs(calr["obs0"].cpu().numpy())[keep],
                                       ts_cal.n_act(calr["act"][:, 0].cpu().numpy())[keep])
@@ -719,7 +776,11 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
                 info["status"] = "quantile is infinite: calibration set too small for this level"
                 summary["variants"][name] = info
                 continue
-            var = Variant(name, v, pred, task, tube)
+            tau = None
+            if v.get("mode") == "horizon":
+                tau = float(np.quantile(rec["width_final"], float(v.get("tau_quantile", 0.5))) * tube.q / rec["q"])
+                info["tau"] = tau
+            var = Variant(name, v, pred, task, tube, tau=tau)
         else:
             raise ValueError(v["kind"])
         r = run(name, var, ts_test, "test")
@@ -744,5 +805,6 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
                        ts_test.batch(), torch.as_tensor(ts_test.n_act(orc["actions"]), device=dev)[:, None])
     save_npz(out / "at_oracle.npz", traj=ts_test.traj, J_model=ev["J_model"][:, 0].cpu().numpy(),
              cost_model=ev["cost_model"][:, 0].cpu().numpy())
-    write_json(out / "DONE.json", {**summary, "provenance": provenance(cfg)})
+    write_json(out / "DONE.json", {**summary, "seconds": time.time() - t_start, "n_test_tasks": ts_test.N,
+                                   "n_calib_tasks": ts_cal.N, "provenance": provenance(cfg)})
     return out

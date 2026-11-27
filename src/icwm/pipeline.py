@@ -33,10 +33,10 @@ def units(cfg: dict, stage: str) -> list[tuple[str, Callable[[], object]]]:
     plan_models = cfg.get("plan", {}).get("models") or models
     if stage == "tasks":
         from icwm.planning.run import run_tasks
-        return [(str(paths.exp_dir(cfg) / "tasks" / "DONE.json"), (lambda: run_tasks(cfg)))] if cfg.get("plan") else []
+        return [(str(paths.task_dir(cfg) / "DONE.json"), (lambda: run_tasks(cfg)))] if cfg.get("plan") else []
     if stage == "oracle":
         from icwm.planning.run import oracle_chunks, run_oracle
-        return [(str(paths.exp_dir(cfg) / "oracle" / f"test_{c:04d}.npz"), (lambda c=c: run_oracle(cfg, c))) for c in range(oracle_chunks(cfg))]
+        return [(str(paths.oracle_dir(cfg) / f"test_{c:04d}.npz"), (lambda c=c: run_oracle(cfg, c))) for c in range(oracle_chunks(cfg))]
     if stage == "plan":
         from icwm.planning.run import run_plan
         return [(str(paths.exp_dir(cfg) / "plan" / m / f"seed{s}" / "DONE.json"), (lambda m=m, s=s: run_plan(cfg, m, s)))

@@ -94,9 +94,20 @@ def apply_overrides(cfg: dict, overrides: list[str] | dict | None) -> dict:
     return cfg
 
 
+def finalize(cfg: dict) -> dict:
+    """Environment expansion and the ``only_models`` filter (keeps sweep files short)."""
+    cfg = _expand(cfg)
+    only = cfg.get("only_models")
+    if only:
+        cfg["models"] = {k: v for k, v in cfg["models"].items() if k in only}
+        for sec in ("plan", "search"):
+            if cfg.get(sec, {}).get("models"):
+                cfg[sec]["models"] = [m for m in cfg[sec]["models"] if m in only]
+    return cfg
+
+
 def load_config(path: str | Path, overrides: list[str] | dict | None = None) -> dict:
-    cfg = apply_overrides(load_raw(path), overrides)
-    return _expand(cfg)
+    return finalize(apply_overrides(load_raw(path), overrides))
 
 
 def expand_variants(path: str | Path, overrides: list[str] | None = None) -> list[dict]:
@@ -109,14 +120,14 @@ def expand_variants(path: str | Path, overrides: list[str] | None = None) -> lis
     raw = load_raw(path)
     variants = raw.pop("variants", None)
     if not variants:
-        return [_expand(apply_overrides(raw, overrides))]
+        return [finalize(apply_overrides(raw, overrides))]
     out = []
     sweep_name = raw.get("sweep_name", Path(path).stem)
     for v in variants:
         c = apply_overrides(raw, v.get("set", {}))
         c["name"] = f"{sweep_name}__{v['name']}"
         c["sweep"] = {"name": sweep_name, "variant": v["name"], "set": v.get("set", {})}
-        out.append(_expand(apply_overrides(c, overrides)))
+        out.append(finalize(apply_overrides(c, overrides)))
     names = [c["name"] for c in out]
     if len(set(names)) != len(names):
         raise ValueError(f"duplicate variant names in {path}")

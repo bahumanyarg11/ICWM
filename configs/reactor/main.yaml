@@ -109,6 +109,7 @@ plan:
     cp_ens:          {kind: conformal, scale: ens, calib: open}
     cp_knn:          {kind: conformal, scale: knn, calib: open}
     cp_ens_weighted: {kind: conformal, scale: ens, calib: weighted}
+    cp_ens_horizon:  {kind: conformal, scale: ens, calib: open, mode: horizon, tau_quantile: 0.5}   # trust horizon
     cp_ens_ltt:      {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
     cp_const_ltt:    {kind: conformal, scale: const, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
     rs_none:         {kind: none, planner: {method: programme, population: 64, dist: ood}}

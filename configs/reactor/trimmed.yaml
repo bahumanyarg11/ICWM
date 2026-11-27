@@ -1,0 +1,18 @@
+# Fallback: one domain, three learned models (plus the two closed-form baselines, which are free).
+# Roughly half the GPU budget of reactor/main.yaml.
+base: main.yaml
+name: reactor_trimmed
+only_models: [persistence, linear, pe_mlp, transformer, tno]
+train: {seeds: [0, 1, 2]}
+plan:
+  n_tasks: 150
+  n_calib_tasks: 150
+  variants:
+    none:         {kind: none}
+    box:          {kind: none, action_box: train}
+    mopo:         {kind: mopo, lambdas: [0.3, 1, 3, 10, 30]}
+    cp_const:     {kind: conformal, scale: const, calib: open}
+    cp_ens:       {kind: conformal, scale: ens, calib: open}
+    cp_ens_ltt:   {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
+  mpc: {variants: [none, cp_ens_ltt], n_tasks: 30}
+search: {n_states: 20, models: [pe_mlp, transformer, tno]}

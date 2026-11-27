@@ -52,6 +52,7 @@ TOY = {
             "cp_ens": {"kind": "conformal", "scale": "ens", "calib": "open"},
             "cp_knn": {"kind": "conformal", "scale": "knn", "calib": "open"},
             "cp_ens_weighted": {"kind": "conformal", "scale": "ens", "calib": "weighted"},
+            "cp_ens_horizon": {"kind": "conformal", "scale": "ens", "calib": "open", "mode": "horizon", "tau_quantile": 0.5},
             "cp_const_ltt": {"kind": "conformal", "scale": "const", "calib": "ltt", "lambdas": [1.0, 1e6]},
             "rs_none": {"kind": "none", "planner": {"method": "programme", "population": 4, "dist": "ood"}},
             "rs_cp_select": {"kind": "conformal", "scale": "const", "calib": "selection",

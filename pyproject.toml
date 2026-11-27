@@ -18,8 +18,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# TORAX is pinned exactly: its API changes between releases (see docs/decisions.md D-03).
-torax = ["torax==1.4.3"]
+# TORAX is pinned exactly: the adapter uses torax.experimental, which changes between releases
+# (docs/decisions.md D-03).  JAX is pinned to the version the adapter was verified with.
+torax = ["torax==2.0.0", "jax==0.12.1", "jaxlib==0.12.1", "fusion_surrogates==0.4.8"]
 dev = ["pytest>=8", "ruff>=0.5"]
 
 [project.scripts]
