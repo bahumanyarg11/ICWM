@@ -20,8 +20,16 @@ from icwm import paths
 from icwm.data.dataset import Normalizer, Split, WindowSampler, branch_sequences, load_dataset
 from icwm.data.generate import n_shards
 from icwm.models.base import WorldModel, build_net
-from icwm.utils.io import (REQUEUE_EXIT_CODE, StopRequested, append_jsonl, atomic_write_bytes, provenance, read_json,
-                           seed_everything, write_json)
+from icwm.utils.io import (
+    REQUEUE_EXIT_CODE,
+    StopRequested,
+    append_jsonl,
+    atomic_write_bytes,
+    provenance,
+    read_json,
+    seed_everything,
+    write_json,
+)
 
 
 def pick_device(name: str | None = None) -> torch.device:
@@ -87,6 +95,8 @@ def train_model(cfg: dict, mname: str, seed: int) -> Path:
     obs_spec = ds.meta["sim"]["obs_spec"]
     net = build_net(mcfg, ds.obs_dim, ds.act_dim, norm.delta_std, obs_spec).to(device)
     wm = WorldModel(net, norm, mcfg, K, obs_spec)
+    if len(ds.splits["val"]) == 0:
+        raise ValueError("the validation split is empty: raise data.n_traj or data.splits.val")
     vw = val_windows(ds.splits["val"], K, int(tcfg["val_horizon"]), int(tcfg["val_windows"]))
     common = {"model": mname, "seed": seed, "n_params": net.n_params(), "n_train_traj": len(train),
               "n_train_transitions": n_transitions, "device": str(device)}
@@ -100,6 +110,9 @@ def train_model(cfg: dict, mname: str, seed: int) -> Path:
         write_json(mdir / "DONE.json", {**common, **logs, "best_val": val, "steps": 0, "train_seconds": time.time() - t0})
         return mdir
 
+    if getattr(net, "ctx", 0) > L:
+        raise ValueError(f"{mname}: train.window ({L}) is shorter than the model's context length ({net.ctx}); "
+                         "positions beyond the training window would be used untrained at rollout time")
     if hasattr(net, "set_output_scale"):
         net.set_output_scale(torch.as_tensor(norm.n_obs(train.obs[:, :net.window + 1]), device=device))
     sampler = WindowSampler(pools, norm, L, device, seed)

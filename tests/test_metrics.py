@@ -1,8 +1,15 @@
 """Metrics on cases with known answers."""
 import numpy as np
 
-from icwm.eval.metrics import (bootstrap, cluster_sums, effect_metrics, growth_rate, rank_agreement,
-                               rank_agreement_bootstrap, relative_effect_error)
+from icwm.eval.metrics import (
+    bootstrap,
+    cluster_sums,
+    effect_metrics,
+    growth_rate,
+    rank_agreement,
+    rank_agreement_bootstrap,
+    relative_effect_error,
+)
 
 
 def _case(rng, M=50, H=6, D=4):

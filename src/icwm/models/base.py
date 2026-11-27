@@ -107,8 +107,9 @@ class WorldModel:
         return np.concatenate(outs, axis=1 if members else 0)
 
     def save(self, path: str | Path, **extra) -> None:
-        from icwm.utils.io import atomic_write_bytes
         import io
+
+        from icwm.utils.io import atomic_write_bytes
         buf = io.BytesIO()
         torch.save({"net": self.net.state_dict(), "norm": self.norm.state_dict(), "mcfg": self.mcfg,
                     "context": self.context, "obs_spec": self.obs_spec, **extra}, buf)

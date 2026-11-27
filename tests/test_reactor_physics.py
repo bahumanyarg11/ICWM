@@ -4,7 +4,7 @@ import pytest
 from scipy.integrate import solve_ivp
 from scipy.optimize import brentq
 
-from icwm.sims.reactor import C0, I, N, NSTATE, TC, TF, TIN, W, X, Z, ReactorCore, ReactorParams, ReactorSim
+from icwm.sims.reactor import C0, NSTATE, TC, TF, TIN, I, N, ReactorCore, ReactorParams, ReactorSim, W, X, Z
 
 HOLD = lambda y: np.array([0.0, y[W], y[TIN]])  # noqa: E731  (actions that hold the actuators)
 
@@ -164,7 +164,9 @@ def test_training_programmes_stay_in_a_sane_envelope():
         sim.reset(rng)
         for a in sim.sample_programme(rng, 120, "train"):
             sim.step(a)
-            lo.append(sim.y[N]); hi.append(sim.y[N]); tf.append(sim.y[TF])
+            lo.append(sim.y[N])
+            hi.append(sim.y[N])
+            tf.append(sim.y[TF])
             assert np.all(a >= sim.act_train_low - 1e-12) and np.all(a <= sim.act_train_high + 1e-12)
     assert min(lo) > 0.05 and max(hi) < 2.0 and max(tf) < 1500.0
     assert max(hi) - min(lo) > 0.4  # the programmes exercise a wide power range

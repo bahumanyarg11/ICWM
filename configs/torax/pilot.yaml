@@ -1,0 +1,9 @@
+# Pilot for the fusion domain (see configs/reactor/pilot.yaml).  Not a result.
+base: main.yaml
+name: torax_pilot
+smoke: true
+data: {name: torax_pilot_v1, n_traj: 200}
+only_models: [persistence, linear, pe_mlp, transformer, fno]
+train: {seeds: [0, 1]}
+plan: {n_tasks: 10, n_calib_tasks: 25, mpc: {n_tasks: 4}}
+search: {n_states: 2, models: [pe_mlp]}

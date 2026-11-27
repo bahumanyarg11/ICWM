@@ -1,0 +1,10 @@
+# Pilot: same per-unit sizes as main.yaml (shard size, training steps, model sizes, planner budget)
+# but few units, so measured per-unit timings carry over to the full run.  Not a result.
+base: main.yaml
+name: reactor_pilot
+smoke: true
+data: {name: reactor_pilot_v1, n_traj: 400}
+only_models: [persistence, linear, pe_mlp, transformer, tno]
+train: {seeds: [0, 1]}
+plan: {n_tasks: 20, n_calib_tasks: 30, mpc: {n_tasks: 5}}
+search: {n_states: 4, models: [pe_mlp]}

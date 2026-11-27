@@ -134,7 +134,7 @@ def test_persistence_has_unit_relative_effect_error(toy_run):
     ds = load_dataset(paths.data_dir(cfg))
     wm = load_trained(cfg, "persistence", 0)
     res = evaluate_on_split(wm, ds.splits["test"], ds.splits["train"], ds.meta, cfg["eval"])
-    for name, fn in CATEGORIES.items():
+    for fn in CATEGORIES.values():
         mk = fn(res)
         if mk.any():
             assert relative_effect_error(res["e_eff"][mk], res["n_eff"][mk]) == pytest.approx(1.0)

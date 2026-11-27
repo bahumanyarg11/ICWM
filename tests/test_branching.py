@@ -8,8 +8,8 @@ import copy
 import numpy as np
 import pytest
 
-from icwm.data.generate import generate_shard, replay_to, simulate_trajectory
 from icwm.data.dataset import load_dataset
+from icwm.data.generate import generate_shard, replay_to, simulate_trajectory
 from icwm.sims.base import make_sim
 from icwm.sims.reactor import ReactorSim
 

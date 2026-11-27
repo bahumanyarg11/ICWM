@@ -21,8 +21,14 @@ import numpy as np
 import torch
 
 from icwm import paths
-from icwm.conformal.core import (conformal_quantile, coverage, horizon_scale, ltt_select, selection_adjusted_alpha,
-                                 tube_scores)
+from icwm.conformal.core import (
+    conformal_quantile,
+    coverage,
+    horizon_scale,
+    ltt_select,
+    selection_adjusted_alpha,
+    tube_scores,
+)
 from icwm.data.dataset import Dataset, Split, branch_sequences, load_dataset
 from icwm.data.generate import KINDS, n_shards, replay_to
 from icwm.eval.counterfactual import train_reference
@@ -110,6 +116,7 @@ class TaskSet:
         self._fill(sp, np.array(rows), np.array(t0s), np.stack(refs), np.stack(ref_acts))
         self._exported = states
         import pickle
+
         from icwm.utils.io import atomic_write_bytes
         atomic_write_bytes(self.cache_path(cfg, split), pickle.dumps(
             {"rows": self.rows, "t0": self.t0, "traj": self.traj, "ref": self.ref, "ref_act": self.ref_act,
@@ -468,7 +475,8 @@ def calibration_rollouts(pred: Predictor, split: Split, H: int, dists: list[str]
     fut = torch.as_tensor(b_act[:, K - 1:K - 1 + H], device=dev)
     mean, members = pred(ctx_o, ctx_a, fut[:, None], need_members)
     return {"mean": mean, "members": members, "act": fut[:, None], "obs0": ctx_o[:, -1],
-            "true": b_obs[:, K:K + H], "traj": split.traj_id[split.br_row[sel]], "dist": split.br_dist[sel]}
+            "true": b_obs[:, K:K + H], "traj": split.traj_id[split.br_row[sel]], "dist": split.br_dist[sel],
+            "obs0_np": b_obs[:, K - 1]}
 
 
 def calibrate_open_loop(cfg: dict, pred: Predictor, ds: Dataset, task: TrackTask, kinds: list[str],
@@ -497,7 +505,8 @@ def calibrate_open_loop(cfg: dict, pred: Predictor, ds: Dataset, task: TrackTask
         scores_t = tube_scores(err_t, sig_t, td)
         # width of the calibrated tube at the end of the horizon, per calibration rollout (trust-horizon threshold)
         width = (q * sig[~fit] / pred.wm.norm.obs_std)[..., td].mean(-1)[:, -1] if np.isfinite(q) else np.zeros(0)
-        rec = {"q": q, "scores_cal": scores[~fit], "scores_test": scores_t, "test_dist": tst["dist"], "width_final": width}
+        rec = {"q": q, "scores_cal": scores[~fit], "scores_test": scores_t, "test_dist": tst["dist"], "width_final": width,
+               "cal_dist": cal["dist"][~fit], "cal_obs0": cal["obs0_np"][~fit]}
         for dname, dval in (("train", 0), ("ood", 1)):
             m = tst["dist"] == dval
             if m.any():
@@ -696,7 +705,7 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
     cal = (calibrate_open_loop(cfg, pred, ds, task, tube_kinds, cal_task_traj)
            if (tube_kinds or pred.has_members) else {"tubes": {}})
     save_npz(out / "calibration.npz", base=cal.get("base", np.zeros(0)),
-             **{f"{k}__{f}": v[f] for k, v in cal["tubes"].items() for f in ("scores_cal", "scores_test", "test_dist")})
+             **{f"{k}__{f}": v[f] for k, v in cal["tubes"].items() for f in ("scores_cal", "scores_test", "test_dist", "cal_dist")})
     summary["open_loop"] = {k: {f: v[f] for f in v if f.startswith(("q", "coverage", "width"))} for k, v in cal["tubes"].items()}
     summary["calibration_sizes"] = {k: cal.get(k) for k in ("n_fit", "n_cal", "alpha")}
 
@@ -740,9 +749,15 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
             if mode == "open":
                 tube = base_tube
             elif mode == "selection":   # union bound over the candidates of programme shooting
-                n_cand = int({**pc["planner"], **(v.get("planner") or {})}["population"])
-                q = conformal_quantile(rec["scores_cal"], selection_adjusted_alpha(alpha, n_cand))
+                pv = {**pc["planner"], **(v.get("planner") or {})}
+                n_cand = int(pv["population"])
+                # the bound needs calibration rollouts drawn like the candidates: same programme
+                # distribution, and start states passing the same feasibility filter as the tasks
+                like = (rec["cal_dist"] == int(pv.get("dist", "ood") == "ood")) & \
+                       (ts_test._level_g(rec["cal_obs0"]) <= -float(task.cfg.get("init_margin", 0.5)))
+                q = conformal_quantile(rec["scores_cal"][like], selection_adjusted_alpha(alpha, n_cand))
                 info["alpha_adjusted"] = selection_adjusted_alpha(alpha, n_cand)
+                info["n_calibration"] = int(like.sum())
                 tube = base_tube.with_q(q)
             elif mode == "weighted":    # weighted CP with a density ratio towards unconstrained plans
                 r0 = run("none", Variant("none", {"kind": "none"}, pred, task), ts_cal, "calib")

@@ -42,4 +42,5 @@ line-length = 110
 target-version = "py310"
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "NPY"]
-ignore = ["E501", "E741", "B008", "B905", "NPY002"]
+# B023: closures defined in a loop are always called within the same iteration here
+ignore = ["E501", "E741", "B008", "B905", "NPY002", "B023"]

@@ -90,7 +90,7 @@ def cf_stats(cf: dict, n_boot: int, dt: float) -> dict:
             c["n_branches"] = int(sums["masks"][name].sum())
             r[name] = c
         # dose-response: by intervention size
-        ids, idx, C = sums["ids"], np.unique(rec["traj"], return_inverse=True)[1], sums["C"]
+        idx, C = np.unique(rec["traj"], return_inverse=True)[1], sums["C"]
         for name in ("single", "step"):
             mk = sums["masks"][name]
             if not mk.any():
@@ -137,7 +137,6 @@ def action_ranking(rec: dict, idx: np.ndarray, C: int, n_boot: int) -> dict:
     pred = rec["kv_pred"][:, :, -1, 0]                                   # [S, M]
     key = rec["traj"].astype(np.int64) * 100000 + rec["t0"].astype(np.int64)
     _, group = np.unique(key, return_inverse=True)
-    S = pred.shape[0]
     rho, top, cl = [], [], []
     for g in range(group.max() + 1):
         m = np.nonzero(group == g)[0]

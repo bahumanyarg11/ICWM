@@ -5,8 +5,8 @@ import json
 import numpy as np
 import pytest
 import torch
-
 from conftest import run_stage
+
 from icwm import paths
 from icwm.analysis.load import load_plan
 from icwm.analysis.report import analyze
@@ -50,6 +50,18 @@ def test_exact_model_has_no_exploitation_gap_and_matches_the_oracle(full_run):
             np.testing.assert_allclose(a["regret_oracle"], a["gap"] - a["bias_oracle"] + a["opt"], atol=1e-9)
     # the exact model with the same planner should be close to the simulator-planned oracle
     assert np.median(lin["regret"]) < 0.5 * np.median(arr["J_factual"] - arr["J_star"])
+
+
+def test_time_alignment_in_validation_closed_loop_and_search(full_run):
+    """The exact linear model must show ~zero error wherever a model is compared with the simulator:
+    validation rollouts during training, the search objective, and closed-loop re-planning."""
+    from icwm.models.train import train_info
+    assert train_info(full_run, "linear", 0)["best_val"] < 1e-5
+    s = np.load(paths.exp_dir(full_run) / "search" / "linear" / "seed0" / "search.npz")
+    assert np.nanmax(s["curves"]) < 1e-5
+    plan = load_plan(full_run)["models"]["linear"]
+    mpc, ol = plan["mpc"]["none"]["J_true"], plan["variants"]["none"]["J_true"][:, :2]
+    assert np.all(mpc < 1.5 * ol + 1.0)        # re-planning with an exact model cannot be much worse than open loop
 
 
 def test_planning_outputs_are_consistent(full_run):

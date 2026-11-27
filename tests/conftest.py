@@ -61,7 +61,7 @@ TOY = {
         "mpc": {"variants": ["none"], "n_tasks": 2, "replan_every": 2, "planner": {"population": 32, "iters": 2}},
     },
     "search": {"seed": 0, "n_states": 2, "horizon": 10, "budget": 16, "population": 8, "action_repeat": 1, "box": "train",
-               "models": ["pe_mlp"]},
+               "models": ["linear", "pe_mlp"]},
     "analysis": {"n_boot": 20},
     "smoke": True,
 }
