@@ -264,7 +264,7 @@ bit-exact replay is only guaranteed on one architecture.
   bit-compatible training resume after an interruption.
 - TORAX 2.0.0 installs from PyPI and runs here; snapshot, restore and replay are bit-for-bit identical.
 - The smoke pipeline (`scripts/smoke.sh torax`) runs both domains from data generation to figures
-  (14 minutes on 4 cores).
+  (14 minutes on 4 cores here; about 45 minutes on a GitHub-hosted runner, where CI runs it on every push).
 - A local learning check (320 reactor trajectories, 2,500 training steps on CPU, one seed): every
   architecture reaches a validation rollout error of 0.02-0.04 against 0.60 for persistence, so the models
   and training loop do learn. This is a plumbing check at toy scale, not a result.

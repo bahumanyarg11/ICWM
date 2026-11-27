@@ -9,7 +9,7 @@ concurrency:
 jobs:
   tests-and-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120   # the two-domain smoke takes about 45 minutes on a hosted runner (14 on 4 fast cores)
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
