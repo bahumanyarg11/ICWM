@@ -66,7 +66,7 @@ models:
   pe_mlp:      {arch: pe_mlp, ensemble: 5, hidden: 512, layers: 3}
   pe_gru:      {arch: pe_gru, ensemble: 5, hidden: 384}
   rssm:        {arch: rssm, deter: 384, stoch: 32, hidden: 384, latent: gaussian}
-  transformer: {arch: transformer, width: 192, depth: 4, heads: 4, ctx: 20}
+  transformer: {arch: transformer, width: 192, depth: 4, heads: 4, ctx: 28, train: {window: 28}}   # ctx = context + horizon
   tno:         {arch: tno, width: 96, modes: 10, depth: 4, window: 20}
   fno:         {arch: fno, width: 64, modes: 12, depth: 4, rollout_train: 4}
 
@@ -84,6 +84,7 @@ plan:
   n_tasks: 100
   n_calib_tasks: 100
   rollout_chunk: 16384
+  replay_workers: ${ICWM_REPLAY_WORKERS:-8}   # TORAX replays of the plans run on a process pool
   models: [linear, mlp_ms, koopman, pe_mlp, pe_gru, rssm, transformer, tno, fno]
   task:                                  # reach and hold a target electron-temperature and safety-factor profile
     horizon: 20

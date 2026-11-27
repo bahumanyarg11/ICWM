@@ -150,3 +150,29 @@ def test_out_of_box_branches_are_flagged(toy_run):
     outside = np.any((sp.br_act < lo - 1e-12) | (sp.br_act > hi + 1e-12), axis=(1, 2))
     assert np.array_equal(res["box_excess"] > 0, outside)
     assert np.all(res["knn"] > 0)
+
+
+def test_transformer_cache_matches_full_forward_and_sliding_fallback():
+    """Incremental decoding on the key/value cache must reproduce the full causal pass, and a
+    rollout that outgrows the context must agree with explicit re-encoding of the last window."""
+    net = _net("transformer", ctx=10)
+    net.eval()
+    obs, act = torch.randn(B, 11, D), torch.rand(B, 10, A) * 2 - 1
+    with torch.no_grad():
+        full, _ = net._forward(obs[:, :10], act)                    # teacher-forced predictions for all tokens
+        caches, outs = None, []
+        for t in range(10):
+            y, caches = net._forward(obs[:, t:t + 1], act[:, t:t + 1], caches, t)
+            outs.append(y[:, 0])
+        torch.testing.assert_close(torch.stack(outs, 1), full, atol=1e-5, rtol=1e-5)
+        # rollout: K=4 context, H=12 steps -> the window (10) fills after 7 steps and then slides
+        K, H = 4, 12
+        fut = torch.rand(B, H, A) * 2 - 1
+        got = net.rollout(obs[:, :K], act[:, :K - 1], fut)
+        o_hist, a_hist, want = obs[:, :K], act[:, :K - 1], []
+        for h in range(H):                                          # reference: re-encode everything each step
+            a_hist = torch.cat([a_hist, fut[:, h:h + 1]], 1)
+            nxt = net._forward(o_hist[:, -10:], a_hist[:, -10:])[0][:, -1]
+            want.append(nxt)
+            o_hist = torch.cat([o_hist, nxt[:, None]], 1)
+        torch.testing.assert_close(got, torch.stack(want, 1), atol=1e-4, rtol=1e-4)

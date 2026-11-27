@@ -32,7 +32,7 @@ models:
   pe_mlp:      {arch: pe_mlp, ensemble: 3, hidden: 32, layers: 2}
   pe_gru:      {arch: pe_gru, ensemble: 2, hidden: 32}
   rssm:        {arch: rssm, deter: 32, stoch: 8, hidden: 32}
-  transformer: {arch: transformer, width: 32, depth: 1, heads: 2, ctx: 12}
+  transformer: {arch: transformer, width: 32, depth: 1, heads: 2, ctx: 20, train: {window: 20}}
   tno:         {arch: tno, width: 16, modes: 6, depth: 2, window: 16, train: {window: 16}}
 eval: {horizon: 16, pre_steps: 3, knn_ref: 500}
 plan:

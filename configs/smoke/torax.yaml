@@ -37,11 +37,12 @@ models:
   pe_mlp:      {arch: pe_mlp, ensemble: 2, hidden: 32, layers: 2}
   pe_gru:      {arch: pe_gru, ensemble: 2, hidden: 32}
   rssm:        {arch: rssm, deter: 32, stoch: 8, hidden: 32}
-  transformer: {arch: transformer, width: 32, depth: 1, heads: 2, ctx: 8}
+  transformer: {arch: transformer, width: 32, depth: 1, heads: 2, ctx: 12, train: {window: 12}}
   tno:         {arch: tno, width: 16, modes: 4, depth: 2, window: 8}
   fno:         {arch: fno, width: 16, modes: 6, depth: 2, rollout_train: 2}
 eval: {horizon: 8, pre_steps: 2, knn_ref: 200}
 plan:
+  replay_workers: 2
   n_tasks: 3
   n_calib_tasks: 2
   models: [pe_mlp, fno]

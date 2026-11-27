@@ -201,6 +201,49 @@ def replay(sim: Simulator, states: list, actions: np.ndarray) -> np.ndarray:
     return sim.rollout_many(states, actions)
 
 
+_WORKER_SIM: Simulator | None = None
+
+
+def _replay_init(sim_cfg: dict, counter) -> None:
+    global _WORKER_SIM
+    from icwm.cli import _pin_worker
+    _pin_worker(counter)
+    _WORKER_SIM = make_sim(sim_cfg)
+
+
+def _replay_one(args) -> np.ndarray:
+    exported, actions = args
+    return _WORKER_SIM.rollout_from(_WORKER_SIM.import_state(exported), actions[None])[0]
+
+
+class Replayer:
+    """Replays plans in the simulator, optionally on a pool of worker processes.
+
+    A slow simulator (TORAX: ~0.1 s per control interval) would otherwise leave the GPU of a
+    planning job idle while one core replays hundreds of plans.  Each worker owns a simulator;
+    states travel in their exported (picklable) form, so results are identical to serial replay.
+    """
+
+    def __init__(self, cfg: dict, sim: Simulator):
+        self.sim = sim
+        self.workers = int(cfg["plan"].get("replay_workers", 1))
+        self.pool = None
+        if self.workers > 1:
+            import multiprocessing as mp
+            ctx = mp.get_context("spawn")
+            self.pool = ctx.Pool(self.workers, initializer=_replay_init, initargs=(cfg["sim"], ctx.Value("i", 0)))
+
+    def __call__(self, ts: "TaskSet", actions: np.ndarray) -> np.ndarray:
+        if self.pool is None:
+            return replay(self.sim, ts.states(self.sim), actions)
+        return np.stack(self.pool.map(_replay_one, [(ts._exported[j], actions[j]) for j in range(ts.N)]))
+
+    def close(self) -> None:
+        if self.pool is not None:
+            self.pool.close()
+            self.pool.join()
+
+
 # ---------------------------------------------------------------------------------------------
 # Predictions with uncertainty
 # ---------------------------------------------------------------------------------------------
@@ -359,7 +402,8 @@ def programme_candidates(sim: Simulator, ts: TaskSet, states: list, P: int, dist
     return out
 
 
-def run_open_loop(var: Variant, ts: TaskSet, sim: Simulator, states: list, pcfg: dict, meta: dict, seed: int) -> dict:
+def run_open_loop(var: Variant, ts: TaskSet, sim: Simulator, states: list, pcfg: dict, meta: dict, seed: int,
+                  replayer: Replayer | None = None) -> dict:
     """Plan once over the full horizon inside the model, then replay the plan in the simulator."""
     dev = ts.device
     tb = ts.batch()
@@ -379,7 +423,7 @@ def run_open_loop(var: Variant, ts: TaskSet, sim: Simulator, states: list, pcfg:
     plan_seconds = time.time() - t_start
     ev = var.evaluate(ts, ctx_o, ctx_a, tb, act_n[:, None])
     act_phys = ts.d_act(act_n.cpu().numpy())
-    true = replay(sim, states, act_phys)
+    true = replayer(ts, act_phys) if replayer is not None else replay(sim, states, act_phys)
     out = score_true(ts, tb, act_n, true)
     out.update({k: ev[k][:, 0].cpu().numpy() for k in ("J_pess", "J_model", "cost_model", "viol_model")})
     out.update(actions=act_phys, n_eval=np.full(ts.N, n_eval), plan_seconds=np.full(ts.N, plan_seconds / ts.N))
@@ -671,7 +715,8 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
         return out
     out.mkdir(parents=True, exist_ok=True)
     pc = cfg["plan"]
-    guard_config(out, [cfg["sim"], cfg["data"], pc, paths.model_key(cfg, mname), cfg["train"]["seeds"]])
+    guard_config(out, [cfg["sim"], cfg["data"], {k: v for k, v in pc.items() if k not in ("replay_workers", "rollout_chunk")},
+                       paths.model_key(cfg, mname), cfg["train"]["seeds"]])
     set_cpu_threads()
     dev = pick_device(cfg["train"].get("device"))
     ds = load_dataset(paths.data_dir(cfg), None, expect_shards=n_shards(cfg["data"]))
@@ -686,6 +731,7 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
     ref = train_reference(ds.splits["train"], wm.norm, int(ccfg.get("knn_ref", 4000))) if "knn" in tube_kinds else None
     pred = Predictor(wm, others, ref, int(pc.get("rollout_chunk", 16384)))
     sim = make_sim(cfg["sim"])
+    replayer = Replayer(cfg, sim)
     ts_test = TaskSet.load(cfg, ds, "test", dev)
     ts_cal_all = TaskSet.load(cfg, ds, "calib", dev)
     cal_task_traj = ts_cal_all.traj          # never used for open-loop calibration
@@ -714,7 +760,7 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
         if f.exists():
             return dict(np.load(f))
         p = {**pc["planner"], **(var.v.get("planner") or {}), **(pcfg or {})}
-        r = run_open_loop(var, ts, sim, ts.states(sim), p, ds.meta, seed0)
+        r = run_open_loop(var, ts, sim, ts.states(sim), p, ds.meta, seed0, replayer)
         save_npz(f, traj=ts.traj, **r)
         return r
 
@@ -820,6 +866,7 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
                        ts_test.batch(), torch.as_tensor(ts_test.n_act(orc["actions"]), device=dev)[:, None])
     save_npz(out / "at_oracle.npz", traj=ts_test.traj, J_model=ev["J_model"][:, 0].cpu().numpy(),
              cost_model=ev["cost_model"][:, 0].cpu().numpy())
+    replayer.close()
     write_json(out / "DONE.json", {**summary, "seconds": time.time() - t_start, "n_test_tasks": ts_test.N,
                                    "n_calib_tasks": ts_cal.N, "provenance": provenance(cfg)})
     return out

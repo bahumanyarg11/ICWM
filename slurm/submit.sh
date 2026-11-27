@@ -9,7 +9,7 @@
 # Dependency graph (afterok):
 #   gen -> train -> eval --------------------------\
 #   gen -> tasks -> oracle -> plan (also needs train) -> analyze
-#                 \-> search (also needs train) ---/
+#                 \-> search (also needs train; CPU) -/
 # Re-running is always safe: finished work is skipped, and stages with nothing left are not submitted.
 set -euo pipefail
 export SYSTEM=${1:?usage: submit.sh <delta|deltaai> <config.yaml> [stage ...]}

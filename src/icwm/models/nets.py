@@ -407,9 +407,47 @@ class RSSM(Net):
 # ------------------------------------------------------------------------------------------
 # Small causal transformer
 # ------------------------------------------------------------------------------------------
+class _CausalBlock(nn.Module):
+    """Pre-norm transformer block with causal self-attention and a key/value cache, so a rollout
+    costs one token per step instead of re-encoding the whole window."""
+
+    def __init__(self, width: int, heads: int, dropout: float):
+        super().__init__()
+        self.heads = heads
+        self.ln1, self.ln2 = nn.LayerNorm(width), nn.LayerNorm(width)
+        self.qkv = nn.Linear(width, 3 * width)
+        self.proj = nn.Linear(width, width)
+        self.mlp = nn.Sequential(nn.Linear(width, 4 * width), nn.GELU(), nn.Linear(4 * width, width))
+        self.drop = nn.Dropout(dropout)
+
+    def _split(self, x):                                            # [B, L, W] -> [B, heads, L, W/heads]
+        B, L, W = x.shape
+        return x.view(B, L, self.heads, W // self.heads).transpose(1, 2)
+
+    def forward(self, x, cache=None):
+        """Full causal pass when ``cache`` is None; otherwise ``x`` holds only the new tokens and
+        ``cache = (k, v)`` the keys/values of all earlier tokens.  Returns ``(y, (k, v))``."""
+        q, k, v = (self._split(t) for t in self.qkv(self.ln1(x)).chunk(3, -1))
+        if cache is None:
+            att = F.scaled_dot_product_attention(q, k, v, is_causal=True)
+        else:
+            if x.shape[1] != 1:
+                raise ValueError("incremental decoding takes one token at a time")
+            k, v = torch.cat([cache[0], k], 2), torch.cat([cache[1], v], 2)
+            att = F.scaled_dot_product_attention(q, k, v)           # the newest token may see everything
+        B, _, L, _ = att.shape
+        x = x + self.drop(self.proj(att.transpose(1, 2).reshape(B, L, -1)))
+        return x + self.drop(self.mlp(self.ln2(x))), (k, v)
+
+
 @register("transformer")
 class CausalTransformer(Net):
-    """GPT-style model over per-step tokens ``[o_t, a_t]`` predicting the change to ``o_{t+1}``."""
+    """GPT-style model over per-step tokens ``[o_t, a_t]`` predicting the change to ``o_{t+1}``.
+
+    ``ctx`` is the longest sequence the model handles; it must not exceed the training window
+    (the trainer checks) and should cover context + rollout horizon so that rollouts run on the
+    key/value cache.  Longer rollouts fall back to re-encoding a sliding window.
+    """
 
     def __init__(self, obs_dim, act_dim, delta_std=None, width: int = 128, depth: int = 4, heads: int = 4,
                  ctx: int = 32, dropout: float = 0.0):
@@ -418,32 +456,50 @@ class CausalTransformer(Net):
         self.embed = nn.Linear(obs_dim + act_dim, width)
         self.pos = nn.Parameter(torch.zeros(ctx, width))
         nn.init.normal_(self.pos, std=0.02)
-        layer = nn.TransformerEncoderLayer(width, heads, 4 * width, dropout, activation="gelu", batch_first=True,
-                                           norm_first=True)
-        self.tf = nn.TransformerEncoder(layer, depth, enable_nested_tensor=False)
+        self.blocks = nn.ModuleList([_CausalBlock(width, heads, dropout) for _ in range(depth)])
         self.norm = nn.LayerNorm(width)
         self.head = nn.Linear(width, obs_dim)
 
-    def _forward(self, obs, act):
+    def _forward(self, obs, act, caches=None, pos0: int = 0):
+        """Predictions for every given token; with ``caches`` the tokens continue a cached prefix."""
         L = obs.shape[1]
-        x = self.embed(torch.cat([obs, act], -1)) + self.pos[:L]
-        mask = torch.triu(torch.ones(L, L, dtype=torch.bool, device=obs.device), 1)
-        return obs + self.delta_std * self.head(self.norm(self.tf(x, mask=mask)))
+        x = self.embed(torch.cat([obs, act], -1)) + self.pos[pos0:pos0 + L]
+        new = []
+        for i, blk in enumerate(self.blocks):
+            x, c = blk(x, None if caches is None else caches[i])
+            new.append(c)
+        return obs + self.delta_std * self.head(self.norm(x)), new
 
     def loss(self, obs, act):
         L = min(act.shape[1], self.ctx)
-        pred = self._forward(obs[:, :L], act[:, :L])
+        pred, _ = self._forward(obs[:, :L], act[:, :L])
         l = (((pred - obs[:, 1:L + 1]) / self.delta_std) ** 2).mean()
         return l, {"mse": ((pred - obs[:, 1:L + 1]) ** 2).mean().detach()}
 
     def rollout(self, obs_ctx, act_ctx, act_fut):
-        obs, act, outs = obs_ctx, act_ctx, []
-        for h in range(act_fut.shape[1]):
-            act = torch.cat([act, act_fut[:, h:h + 1]], 1)
-            o, a = obs[:, -self.ctx:], act[:, -self.ctx:]
-            nxt = self._forward(o, a)[:, -1]
+        K, H = obs_ctx.shape[1], act_fut.shape[1]
+        if K > self.ctx:
+            obs_ctx, act_ctx, K = obs_ctx[:, -self.ctx:], act_ctx[:, -(self.ctx - 1):], self.ctx
+        outs = []
+        # prefix: the K-1 context tokens whose actions are known (cached once)
+        caches, n = None, 0
+        if K > 1:
+            _, caches = self._forward(obs_ctx[:, :K - 1], act_ctx)
+            n = K - 1
+        o = obs_ctx[:, -1]
+        obs_hist, act_hist = obs_ctx, act_ctx                      # only needed for the sliding fallback
+        for h in range(H):
+            a = act_fut[:, h]
+            if n < self.ctx:                                        # fast path: one new token on the cache
+                nxt, new = self._forward(o[:, None], a[:, None], caches, n)
+                caches = new if caches is None else [(k, v) for (k, v) in new]
+                nxt, n = nxt[:, 0], n + 1
+            else:                                                   # window full: re-encode the last ctx tokens
+                act_full = torch.cat([act_hist, act_fut[:, :h + 1]], 1)[:, -self.ctx:]
+                nxt = self._forward(obs_hist[:, -self.ctx:], act_full)[0][:, -1]
             outs.append(nxt)
-            obs = torch.cat([obs, nxt[:, None]], 1)
+            obs_hist = torch.cat([obs_hist, nxt[:, None]], 1)
+            o = nxt
         return torch.stack(outs, 1)
 
 
