@@ -374,6 +374,10 @@ class Variant:
         last = (trusted.sum(-1, keepdim=True) - 1).clamp(min=0).long()
         held = c.gather(-1, last)                                              # cost at the last trusted step
         cost = (trusted * c + (1 - trusted) * held).mean(-1)
+        # beyond its trust horizon a plan is still executed in open loop, so make it hold the last
+        # trusted action there instead of leaving those actions unconstrained
+        prev = torch.cat([tb.a_prev[:, None, None].expand(-1, act_n.shape[1], -1, -1), act_n[:, :, :-1]], 2)
+        cost = cost + float(self.v.get("tail_hold", 10.0)) * ((1 - trusted) * ((act_n - prev) ** 2).mean(-1)).mean(-1)
         g = self.task.constraints(mean, tb)
         viol = torch.relu(g) * trusted[..., None]
         pen = self.task.mu * (viol + viol ** 2).sum(-1).mean(-1) if g.shape[-1] else torch.zeros_like(cost)
@@ -848,11 +852,16 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
             var = Variant(name, v, pred, task, tube, tau=tau)
         else:
             raise ValueError(v["kind"])
-        r = run(name, var, ts_test, "test")
-        info.update(J_true=finite_mean(r["J_true"]), J_model=finite_mean(r["J_model"]),
-                    viol_rate=finite_mean((r["viol_true"] > 1e-6).astype(float)), sim_fail=float(np.mean(r["sim_fail"])))
-        if "covered" in r:
-            info["plan_coverage"] = float(np.mean(r["covered"]))
+        if v.get("mpc_only"):
+            # e.g. trust horizons: a plan cut at its trust horizon is meant to be re-planned there,
+            # so replaying it open loop to the end would measure nothing meaningful
+            info["status"] = "closed-loop only"
+        else:
+            r = run(name, var, ts_test, "test")
+            info.update(J_true=finite_mean(r["J_true"]), J_model=finite_mean(r["J_model"]),
+                        viol_size=finite_mean(r["viol_true"]), sim_fail=float(np.mean(r["sim_fail"])))
+            if "covered" in r:
+                info["plan_coverage"] = float(np.mean(r["covered"]))
         summary["variants"][name] = info
         if name in (pc.get("mpc") or {}).get("variants", []):
             f = out / f"mpc__{name}.npz"

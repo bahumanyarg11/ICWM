@@ -63,7 +63,7 @@ limits and array sizes. Results go to `/work/hdd/<PROJECT>/$USER/icwm` (`ICWM_RO
 If `module load` fails in the setup script, run `module spider miniforge` and put the name it shows into
 `PYTHON_MODULE` in `slurm/site.env`.
 
-## 2. Check the plumbing (10 minutes, one CPU node, no GPU)
+## 2. Check the plumbing (15 minutes, one CPU node, no GPU)
 
 ```bash
 srun --account=bbka-delta-cpu --partition=cpu-interactive --cpus-per-task=8 --mem=16g --time=00:45:00 --pty bash
@@ -257,13 +257,17 @@ bit-exact replay is only guaranteed on one architecture.
 
 **Verified on the machine this was written on (4 CPU cores, no GPU, Python 3.13):**
 
-- 81 unit tests pass: reactor physics against analytic results (inhour equation, prompt jump, xenon peak,
+- 86 unit tests pass (5 of them need TORAX): reactor physics against analytic results (inhour equation, prompt jump, xenon peak,
   energy balance) and an independent stiff solver; bit-for-bit branching for the reactor and TORAX; split
   leakage; metrics with known answers; conformal coverage on synthetic data; planner against a known
   optimum; time alignment end to end using a linear system that the linear model represents exactly;
   bit-compatible training resume after an interruption.
 - TORAX 2.0.0 installs from PyPI and runs here; snapshot, restore and replay are bit-for-bit identical.
-- The smoke pipeline (`scripts/smoke.sh torax`) runs both domains from data generation to figures.
+- The smoke pipeline (`scripts/smoke.sh torax`) runs both domains from data generation to figures
+  (14 minutes on 4 cores).
+- A local learning check (320 reactor trajectories, 2,500 training steps on CPU, one seed): every
+  architecture reaches a validation rollout error of 0.02-0.04 against 0.60 for persistence, so the models
+  and training loop do learn. This is a plumbing check at toy scale, not a result.
 - The Slurm job wrapper's checkpoint-and-requeue logic, with a stand-in for `scontrol`, and the submit
   driver in dry-run mode.
 

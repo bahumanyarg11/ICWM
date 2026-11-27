@@ -162,8 +162,13 @@ def action_ranking(rec: dict, idx: np.ndarray, C: int, n_boot: int) -> dict:
 # -----------------------------------------------------------------------------------------------
 # Planning statistics
 # -----------------------------------------------------------------------------------------------
-def plan_arrays(plan: dict) -> dict:
-    """Fill simulator failures, find the best known plan per task, attach regret terms."""
+def plan_arrays(plan: dict, viol_tol: float = 0.1) -> dict:
+    """Fill simulator failures, find the best known plan per task, attach regret terms.
+
+    A plan counts as violating a constraint when its worst violation exceeds ``viol_tol`` in the
+    constraint's own scale (default: a tenth of the scale, e.g. 0.1 % power for a 1 % scale).
+    Constraints are penalties, so planners graze them; counting any positive value would call a
+    1e-5 overshoot a violation.  The size of the worst violation is reported alongside."""
     orc = plan["oracle"]
     stack = [orc["J"][None]]
     for m in plan["models"].values():
@@ -179,7 +184,8 @@ def plan_arrays(plan: dict) -> dict:
             fail = ~np.isfinite(v["J_true"])
             Jt = np.where(fail, worst[None], v["J_true"])          # a failed simulation counts as the worst plan seen
             a = {"J_true": Jt, "J_model": v["J_model"], "regret": Jt - J_star[None],
-                 "viol": ((v["viol_true"] > 1e-6) | fail).astype(float), "fail": fail.astype(float),
+                 "viol": ((v["viol_true"] > viol_tol) | fail).astype(float), "fail": fail.astype(float),
+                 "viol_size": np.where(fail, np.nan, v["viol_true"]),
                  "gap": Jt - v["J_model"],                          # optimism at the model's own plan
                  "bias_oracle": orc["J"][None] - m["at_oracle"]["J_model"],   # model error at a plan it did not choose
                  "opt": v["J_model"] - m["at_oracle"]["J_model"],   # <= 0 if the planner optimised the model well
@@ -194,16 +200,18 @@ def plan_arrays(plan: dict) -> dict:
     return out
 
 
-def plan_stats(plan: dict, n_boot: int) -> dict:
+def plan_stats(plan: dict, n_boot: int, viol_tol: float = 0.1) -> dict:
     if not plan or not plan.get("models"):
         return {}
-    arr = plan_arrays(plan)
+    arr = plan_arrays(plan, viol_tol)
     N = len(arr["J_star"])
     denom_all = np.maximum(arr["J_factual"] - arr["J_star"], 0.0)
     res: dict = {"n_tasks": N, "oracle": {"J": float(np.nanmean(arr["J_oracle"])), "J_star": float(np.nanmean(arr["J_star"])),
                                            "J_factual": float(np.nanmean(arr["J_factual"])),
                                            "oracle_is_best": float(np.mean(arr["J_oracle"] <= arr["J_star"] + 1e-12))},
-                 "models": {}, "pooled": {}}
+                 "viol_tol": viol_tol, "models": {}, "pooled": {}}
+    res["oracle"]["viol_rate"] = float(np.mean(plan["oracle"]["viol"] > viol_tol))
+    res["oracle"]["factual_viol_rate"] = float(np.mean(plan["oracle"]["viol_factual"] > viol_tol))
 
     def summarise(a: dict, none: dict | None) -> dict:
         S = a["J_true"].shape[0]
@@ -214,6 +222,7 @@ def plan_stats(plan: dict, n_boot: int) -> dict:
             r[k] = bootstrap(lambda x, n: x.sum() / n.sum(), {"x": a[k], "n": one}, n_boot)
         r["norm_regret"] = bootstrap(lambda x, d: x.sum() / max(d.sum(), 1e-300), {"x": a["regret"], "d": d}, n_boot)
         r["median_regret"] = float(np.median(a["regret"]))
+        r["viol_size"] = float(np.nanmean(a["viol_size"])) if "viol_size" in a else float("nan")
         r["median_gap"] = float(np.median(a["gap"]))
         r["frac_optimistic"] = float(np.mean(a["gap"] > 0))
         if "covered" in a:
@@ -232,7 +241,7 @@ def plan_stats(plan: dict, n_boot: int) -> dict:
     # pooled over learned models: (model, seed) pairs play the role of seeds
     variants = sorted({v for mo in arr["models"].values() for v in mo})
     keys = ("J_true", "J_model", "regret", "gap", "bias_oracle", "opt", "regret_oracle", "viol", "fail", "pred_err",
-            "covered", "radius", "cert")
+            "covered", "radius", "cert", "viol_size")
     for v in variants:
         have = [m for m, mo in arr["models"].items() if v in mo and "none" in mo]
         if not have:
@@ -243,7 +252,7 @@ def plan_stats(plan: dict, n_boot: int) -> dict:
     return res
 
 
-def mpc_stats(plan: dict, n_boot: int) -> dict:
+def mpc_stats(plan: dict, n_boot: int, viol_tol: float = 0.1) -> dict:
     if not plan or not plan.get("models"):
         return {}
     out = {}
@@ -254,7 +263,7 @@ def mpc_stats(plan: dict, n_boot: int) -> dict:
             one = np.ones_like(J)
             out.setdefault(mname, {})[v] = {
                 "J_true": bootstrap(lambda x, n: x.sum() / n.sum(), {"x": J, "n": one}, n_boot),
-                "viol": bootstrap(lambda x, n: x.sum() / n.sum(), {"x": ((a["viol_true"] > 1e-6) | fail).astype(float), "n": one}, n_boot),
+                "viol": bootstrap(lambda x, n: x.sum() / n.sum(), {"x": ((a["viol_true"] > viol_tol) | fail).astype(float), "n": one}, n_boot),
                 "n_tasks": int(J.shape[1])}
     return out
 
@@ -284,7 +293,7 @@ def coverage_stats(plan: dict, alpha: float) -> dict:
 # -----------------------------------------------------------------------------------------------
 # Does forecast accuracy rank models the way intervention accuracy and control do?
 # -----------------------------------------------------------------------------------------------
-def rank_stats(cf: dict, plan: dict, n_boot: int) -> dict:
+def rank_stats(cf: dict, plan: dict, n_boot: int, viol_tol: float = 0.1) -> dict:
     models = [m for m in cf]
     if len(models) < 3:
         return {"note": "fewer than three models: rank agreement undefined"}
@@ -307,7 +316,7 @@ def rank_stats(cf: dict, plan: dict, n_boot: int) -> dict:
         Bc = {"cf2": J(cat, "cf2").sum(-1), "cnt": J(cat, "cnt").sum(-1)}
         out["pairs"][f"forecast_vs_cf_{cat}"] = rank_agreement_bootstrap(A, Bc, fa, lambda cf2, cnt: _ratio(cf2, cnt), n_boot)
     if plan and plan.get("models"):
-        arr = plan_arrays(plan)
+        arr = plan_arrays(plan, viol_tol)
         pm = [m for m in models if m in arr["models"] and "none" in arr["models"][m]]
         if len(pm) >= 3:
             Sp = min(S, min(arr["models"][m]["none"]["regret"].shape[0] for m in pm))

@@ -1,8 +1,8 @@
 #!/bin/bash
 # CPU-only end-to-end plumbing check: data generation -> training -> evaluation -> planning ->
 # search -> tables and figures, at tiny scale.  Numbers it produces are NOT results.
-#   scripts/smoke.sh            reactor only (about 6 minutes on 4 cores)
-#   scripts/smoke.sh torax      reactor and TORAX (needs `pip install -e .[torax]`, about 15 minutes)
+#   scripts/smoke.sh            reactor only (about 2 minutes on 4 cores)
+#   scripts/smoke.sh torax      reactor and TORAX (needs `pip install -e .[torax]`, about 14 minutes)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export ICWM_ROOT=${ICWM_ROOT:-$PWD/runs/smoke}

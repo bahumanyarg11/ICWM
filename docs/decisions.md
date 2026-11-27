@@ -95,6 +95,15 @@ time (works in both domains; non-causal by construction, which the evaluation pr
 spatial FNO on the radial grid for TORAX. TD-MPC2 is not included: its world model has no observation
 decoder, so state counterfactuals cannot be scored.
 
+**D-16a. Two fixes found by a local learning check** (320 reactor trajectories, 2,500 steps on CPU; a
+plumbing check, not a result). (i) The probabilistic ensembles are trained with beta-NLL (beta = 0.5):
+with the plain Gaussian NLL their rollout error was about eight times that of the deterministic MLP after
+the same number of steps, the known failure of NLL to fit the mean where predicted variance is large.
+(ii) The Koopman model decodes the *change* from the starting observation and re-encodes every
+`rollout_train` steps: with an absolute decoder and free-running latent dynamics it was worse than
+persistence. After both, every architecture reached a validation error of 0.02-0.04 against 0.60 for
+persistence in that check.
+
 **D-17. Model selection uses validation forecast error.** That is the standard pipeline the paper audits.
 All models share the optimiser, schedule, context length (8 observations) and number of steps.
 
@@ -131,6 +140,15 @@ model.
 
 **D-25. Open-loop plan-then-replay is the headline protocol; closed-loop MPC is reported for two variants.**
 The exploitation gap is only well defined for a plan the model fully predicted; feedback partly hides it.
+
+**D-25a. The trust-horizon baseline is evaluated in closed loop only.** A plan cut at its trust horizon
+is meant to be re-planned there; replayed open loop, its untrusted tail is executed blindly (with a rate
+actuator it runs away), which a local check confirmed. It therefore appears in `tab_mpc`, not `tab_fix`.
+
+**D-25b. A plan "violates" a constraint when its worst violation exceeds a tenth of the constraint's
+scale** (`plan.task.viol_tol`, e.g. 0.1 % power). Constraints are penalties and good plans graze them;
+counting any positive overshoot would label a 1e-5 excursion a violation. The mean worst violation is
+reported as well, and the oracle's own violation rate is printed in the caption of `tab_planning`.
 
 **D-26. Constraint handling by penalty** (weight 100 on linear + quadratic violation). The same functional
 scores model rollouts and simulator replays, so J is comparable across them.

@@ -78,6 +78,7 @@ def test_planning_outputs_are_consistent(full_run):
     pe = plan["models"]["pe_mlp"]
     assert {"mopo", "morel", "cp_ens", "cp_ens_weighted", "cp_ens_horizon"} <= set(pe["summary"][0]["variants"])
     assert pe["summary"][0]["variants"]["cp_ens_horizon"]["tau"] > 0
+    assert "cp_ens_horizon" in pe["mpc"] and "cp_ens_horizon" not in pe["variants"]      # closed loop only
     s = pe["summary"][0]
     assert s["variants"]["cp_const_ltt"]["ltt"]["lambda"] in (1.0, 1e6)   # 1e6 x the radius always covers
     assert np.all(pe["variants"]["cp_const_ltt"]["covered"] >= 0)

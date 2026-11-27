@@ -150,7 +150,9 @@ def write_tables(res: dict, out: Path, name: str, smoke: bool) -> None:
               "$\\hat J$: objective the model predicts for its own plan; $J$: objective in the simulator. "
               "Regret vs. the oracle plan $=$ Gap $-$ Bias $+$ Opt exactly, with Gap $=J-\\hat J$ at the model's plan "
               "(exploitation), Bias the same quantity at the oracle's plan (ordinary model error) and Opt "
-              "$=\\hat J(\\text{model plan})-\\hat J(\\text{oracle plan})$. Norm.: regret relative to the factual programme.",
+              "$=\\hat J(\\text{model plan})-\\hat J(\\text{oracle plan})$. Norm.: regret relative to the factual programme. "
+              f"Viol.: fraction of plans whose worst constraint violation exceeds {pl['viol_tol']:g} of the constraint scale "
+              f"(oracle: {pl['oracle']['viol_rate']:.2f}).",
               f"tab:planning:{name}",
               ["Model", r"$\hat J$", "$J$", "Gap", "Bias", "Opt", "Regret", "Norm.", "Viol."], rows, smoke)
         rows = []
@@ -376,17 +378,18 @@ def analyze_experiment(cfg: dict, n_boot: int, allow_partial: bool, light: bool 
     meta = read_json(paths.data_dir(cfg) / "meta.json")
     res = {"config_hash": config_hash(cfg), "data": {"name": cfg["data"]["name"], "n_traj": cfg["data"]["n_traj"]},
            "cf": S.cf_stats(cf, n_boot, meta["sim"]["dt"]) if cf else {}}
+    tol = float(cfg.get("plan", {}).get("task", {}).get("viol_tol", 0.1))
     if plan and plan.get("models"):
-        res["plan"] = S.plan_stats(plan, n_boot)
-        res["mpc"] = S.mpc_stats(plan, n_boot)
+        res["plan"] = S.plan_stats(plan, n_boot, tol)
+        res["mpc"] = S.mpc_stats(plan, n_boot, tol)
         res["coverage"] = S.coverage_stats(plan, float(cfg["plan"]["conformal"]["alpha"]))
         res["plan_summaries"] = {m: v["summary"] for m, v in plan["models"].items()}
     if not light and len(cf) >= 3:
-        res["rank"] = S.rank_stats(cf, plan, n_boot)
+        res["rank"] = S.rank_stats(cf, plan, n_boot, tol)
     if search:
         res["search"] = S.search_stats(search)
     raw = {"cf": cf, "obs_names": meta["sim"]["obs_spec"]["names"],
-           "plan_arrays": S.plan_arrays(plan) if plan and plan.get("models") else None}
+           "plan_arrays": S.plan_arrays(plan, tol) if plan and plan.get("models") else None}
     return res, raw
 
 

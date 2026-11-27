@@ -120,9 +120,10 @@ def gaussian_nll(mean, logvar, target):
 class _Ensemble(Net):
     is_ensemble = True
 
-    def __init__(self, obs_dim, act_dim, delta_std, ensemble: int):
+    def __init__(self, obs_dim, act_dim, delta_std, ensemble: int, beta_nll: float = 0.5):
         super().__init__(obs_dim, act_dim, delta_std)
         self.E = ensemble
+        self.beta_nll = beta_nll
         self.max_logvar = nn.Parameter(torch.full((obs_dim,), 0.5))
         self.min_logvar = nn.Parameter(torch.full((obs_dim,), -10.0))
 
@@ -137,7 +138,10 @@ class _Ensemble(Net):
 
     def _nll(self, mean, logvar, target):
         mean, logvar, target = mean.float(), logvar.float(), target.float()
-        nll = gaussian_nll(mean, logvar, target).mean()
+        nll_i = gaussian_nll(mean, logvar, target)
+        # beta-NLL (Seitzer et al. 2022): plain NLL down-weights the mean error wherever the predicted
+        # variance is large, which stalls the fit of the mean; weighting by var^beta (no gradient) fixes it
+        nll = (nll_i * torch.exp(self.beta_nll * logvar).detach()).mean() if self.beta_nll > 0 else nll_i.mean()
         reg = 0.01 * (self.max_logvar.sum() - self.min_logvar.sum())
         return nll + reg, {"nll": nll.detach(), "mse": ((mean - target) ** 2).mean().detach()}
 
@@ -152,8 +156,8 @@ class PEMLP(_Ensemble):
     is the epistemic-uncertainty signal used by the pessimism baselines."""
 
     def __init__(self, obs_dim, act_dim, delta_std=None, ensemble: int = 5, hidden: int = 256, layers: int = 3,
-                 rollout_train: int = 1):
-        super().__init__(obs_dim, act_dim, delta_std, ensemble)
+                 rollout_train: int = 1, beta_nll: float = 0.5):
+        super().__init__(obs_dim, act_dim, delta_std, ensemble, beta_nll)
         sizes = [obs_dim + act_dim] + [hidden] * layers
         self.body = nn.ModuleList([BatchedLinear(ensemble, sizes[i], sizes[i + 1]) for i in range(layers)])
         self.head = BatchedLinear(ensemble, hidden, 2 * obs_dim)
@@ -193,8 +197,8 @@ class PEGRU(_Ensemble):
     """Probabilistic ensemble of GRUs: a recurrent state summarises the history, so the
     model can track quantities that are not observed."""
 
-    def __init__(self, obs_dim, act_dim, delta_std=None, ensemble: int = 5, hidden: int = 256):
-        super().__init__(obs_dim, act_dim, delta_std, ensemble)
+    def __init__(self, obs_dim, act_dim, delta_std=None, ensemble: int = 5, hidden: int = 256, beta_nll: float = 0.5):
+        super().__init__(obs_dim, act_dim, delta_std, ensemble, beta_nll)
         self.hidden = hidden
         self.embed = BatchedLinear(ensemble, obs_dim + act_dim, hidden)
         self.gi = BatchedLinear(ensemble, hidden, 3 * hidden)
@@ -267,7 +271,13 @@ class MultiStepMLP(Net):
 
 @register("koopman")
 class DeepKoopman(Net):
-    """Deep Koopman with control: ``z = enc(o)``, ``z' = z K + a B``, ``o = dec(z)``."""
+    """Deep Koopman with control: ``z = enc(o)``, ``z' = z K + a B``, and the observation is
+    decoded as a change from the starting point, ``o_h = o_0 + dec(z_h) - dec(z_0)``.
+
+    Decoding the change rather than the state matters here: slow variables move by a small
+    fraction of their range per step, far below the reconstruction error of an autoencoder,
+    so an absolute decoder cannot even represent "nothing happened".
+    """
 
     def __init__(self, obs_dim, act_dim, delta_std=None, latent: int = 64, hidden: int = 256, layers: int = 2,
                  rollout_train: int = 8):
@@ -287,17 +297,27 @@ class DeepKoopman(Net):
             zs.append(z)
         return torch.stack(zs, 1)
 
+    def _predict(self, o0, act):
+        z0 = self.enc(o0)
+        zs = self._latent_rollout(z0, act)
+        return o0[:, None] + self.delta_std * (self.dec(zs) - self.dec(z0)[:, None]), zs
+
     def loss(self, obs, act):
         H = min(self.rollout_train, act.shape[1])
-        z_true = self.enc(obs[:, :H + 1])
-        recon = ((self.dec(z_true) - obs[:, :H + 1]) ** 2).mean()
-        zs = self._latent_rollout(z_true[:, 0], act[:, :H])
-        pred = (((self.dec(zs) - obs[:, 1:H + 1]) / self.delta_std) ** 2).mean()
-        lin = ((zs - z_true[:, 1:].detach()) ** 2).mean()
-        return recon + pred + 0.1 * lin, {"recon": recon.detach(), "mse": ((self.dec(zs) - obs[:, 1:H + 1]) ** 2).mean().detach()}
+        pred, zs = self._predict(obs[:, 0], act[:, :H])
+        err = ((pred - obs[:, 1:H + 1]) / self.delta_std) ** 2
+        lin = ((zs - self.enc(obs[:, 1:H + 1])) ** 2).mean()         # latent linearity (Koopman consistency)
+        return err.mean() + 0.1 * lin, {"mse": ((pred - obs[:, 1:H + 1]) ** 2).mean().detach(), "lin": lin.detach()}
 
     def rollout(self, obs_ctx, act_ctx, act_fut):
-        return self.dec(self._latent_rollout(self.enc(obs_ctx[:, -1]), act_fut))
+        # The latent linear dynamics are only trained over `rollout_train` steps; longer rollouts
+        # re-encode the prediction at the end of each such window instead of extrapolating in z.
+        o, outs = obs_ctx[:, -1], []
+        for s in range(0, act_fut.shape[1], self.rollout_train):
+            pred = self._predict(o, act_fut[:, s:s + self.rollout_train])[0]
+            outs.append(pred)
+            o = pred[:, -1]
+        return torch.cat(outs, 1)
 
 
 # ------------------------------------------------------------------------------------------
