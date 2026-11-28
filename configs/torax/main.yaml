@@ -116,8 +116,8 @@ plan:
     cp_ens_horizon:  {kind: conformal, scale: ens, calib: open, mode: horizon, tau_quantile: 0.5, mpc_only: true}   # trust horizon (closed loop)
     cp_ens_ltt:      {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 1, 2, 4, 8]}
     cp_const_ltt:    {kind: conformal, scale: const, calib: ltt, lambdas: [0.5, 1, 2, 4, 8]}
-    rs_none:         {kind: none, planner: {method: programme, population: 64, dist: ood}}
-    rs_cp_select:    {kind: conformal, scale: ens, calib: selection, planner: {method: programme, population: 64, dist: ood}}
+    rs_none:         {kind: none, planner: {method: programme, population: 32, dist: ood}}
+    rs_cp_select:    {kind: conformal, scale: ens, calib: selection, planner: {method: programme, population: 32, dist: ood}}
   mpc:
     variants: [none, cp_ens_ltt, cp_ens_horizon]
     n_tasks: 40

@@ -269,12 +269,14 @@ class Predictor:
         means, membs = [], []
         for s in range(0, N * P, self.chunk):
             sl = slice(s, s + self.chunk)
-            means.append(self.wm.predict_t(co[sl], ca[sl], af[sl]))
-            if need_members and self.has_members:
-                if self.others:
+            if need_members and self.wm.net.is_ensemble:
+                m = self.wm.predict_t(co[sl], ca[sl], af[sl], members=True)
+                means.append(m.mean(0))
+                membs.append(m)
+            else:
+                means.append(self.wm.predict_t(co[sl], ca[sl], af[sl]))
+                if need_members and self.has_members:
                     membs.append(torch.stack([means[-1]] + [o.predict_t(co[sl], ca[sl], af[sl]) for o in self.others]))
-                else:
-                    membs.append(self.wm.predict_t(co[sl], ca[sl], af[sl], members=True))
         mean = torch.cat(means).reshape(N, P, H, -1)
         members = torch.cat(membs, 1).reshape(-1, N, P, H, mean.shape[-1]) if membs else None
         return mean, members
@@ -730,9 +732,10 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
     ds = load_for(cfg, None)
     wm = load_trained(cfg, mname, seed, dev)
     others = []
-    for s in cfg["train"]["seeds"]:
-        if s != seed and (paths.model_dir(cfg, mname, s) / "DONE.json").exists():
-            others.append(load_trained(cfg, mname, s, dev))
+    if not wm.net.is_ensemble:
+        for s in cfg["train"]["seeds"]:
+            if s != seed and (paths.model_dir(cfg, mname, s) / "DONE.json").exists():
+                others.append(load_trained(cfg, mname, s, dev))
     ccfg = pc["conformal"]
     variants = pc["variants"]
     tube_kinds = sorted({v["scale"] for v in variants.values() if v["kind"] == "conformal"})
@@ -752,7 +755,7 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
         print(f"[plan] no ensemble members available for {mname}: skipping {skipped}", flush=True)
     seed0 = int(pc.get("seed", 0)) * 1000 + seed
     t_start = time.time()
-    summary: dict = {"model": mname, "seed": seed, "n_members": (len(others) + 1 if others else (wm.net.E if wm.net.is_ensemble else 1)),
+    summary: dict = {"model": mname, "seed": seed, "n_members": (wm.net.E if wm.net.is_ensemble else (len(others) + 1 if others else 1)),
                      "variants": {}}
 
     # 1. open-loop calibration on random programmes ------------------------------------------------

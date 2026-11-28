@@ -84,7 +84,7 @@ def test_planning_outputs_are_consistent(full_run):
     assert np.all(pe["variants"]["cp_const_ltt"]["covered"] >= 0)
     assert 0.0 <= s["open_loop"]["const"]["coverage_train"] <= 1.0
     assert s["variants"]["mopo"]["lam"] == 1.0 and "threshold" in s["variants"]["morel"]
-    assert s["n_members"] == 2                                   # the other seed serves as the second member
+    assert s["n_members"] == 2                                   # native ensemble members of pe_mlp
     assert plan["models"]["pe_mlp"]["mpc"]["none"]["J_true"].shape == (2, 2)
     # programme shooting only proposes programmes from the generator, i.e. inside the hard box
     assert np.isfinite(pe["variants"]["rs_none"]["J_true"]).all()

@@ -164,7 +164,10 @@ class StopRequested:
 
     def __init__(self) -> None:
         self.flag = False
-        for sig in (signal.SIGUSR1, signal.SIGTERM):
+        for name in ("SIGUSR1", "SIGTERM"):
+            sig = getattr(signal, name, None)
+            if sig is None:
+                continue
             try:
                 signal.signal(sig, self._handler)
             except (ValueError, OSError):  # not in main thread
