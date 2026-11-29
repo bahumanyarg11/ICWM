@@ -85,22 +85,24 @@ Full JSON archive of these pilot verification outputs: [results/pilot_gh200_veri
 
 ---
 
-## 7. Live Slurm Job Tracker (Last updated: 2026-11-28 15:12 CST)
+## 7. Live Slurm Job Tracker (Last updated: 2026-11-29 09:25 CST)
 
 | Domain | Stage | Cluster | Job ID | Units / Tasks | Status |
 |---|---|---|---|---|---|
 | `reactor/main` | `gen` | Delta | `24731297` | 100 / 25 | **DONE** (100/100) |
 | `reactor/main` | `tasks` | Delta | `24731324` | 1 / 1 | **DONE** (1/1) |
 | `reactor/main` | `oracle` | Delta | `24731325` | 25 / 25 | **DONE** (25/25) |
-| `reactor/main` | `train` | DeltaAI (`ghx4`) | `3691792` | 45 / 16 (2h) | **PENDING** (Priority) |
+| `reactor/main` | `train` | DeltaAI (`ghx4`) | `3691792` | 45 / 16 (2h) | **PENDING** (Priority `1778`, aging in `ghx4`) |
 | `reactor/main` | `eval` | DeltaAI (`ghx4`) | `3691793` | 45 / 4 (1h) | **PENDING** (`afterok:3691792`) |
 | `reactor/main` | `plan` | DeltaAI (`ghx4`) | `3691891` | 40 / 16 (3h) | **PENDING** (`afterok:3691792`) |
 | `torax/main` | `gen` | Delta | `24731326` | 200 / 25 | **DONE** (200/200) |
-| `torax/main` | `tasks` | Delta | `24731351` | 1 / 1 | **RUNNING** (`cn004`, 32m+) |
-| `torax/main` | `oracle` | Delta | `24731355` | 4 / 4 | **PENDING** (`afterok:24731351`) |
-| `torax/main` | `train` | DeltaAI (`ghx4`) | `3691840` | 50 / 16 (2h) | **PENDING** (Priority) |
+| `torax/main` | `tasks` | Delta | `24731351` | 1 / 1 | **DONE** (1/1, 49m09s, exit 0) |
+| `torax/main` | `oracle` | Delta | `24731355` | 4 / 4 | **DONE** (4/4, ~2m31s, exit 0) |
+| `torax/main` | `train` | DeltaAI (`ghx4`) | `3691840` | 50 / 16 (2h) | **PENDING** (Priority `1772`, aging in `ghx4`) |
 | `torax/main` | `eval` | DeltaAI (`ghx4`) | `3691841` | 50 / 4 (1h) | **PENDING** (`afterok:3691840`) |
 | `torax/main` | `plan` | DeltaAI (`ghx4`) | `3691959` | 45 / 16 (3h) | **PENDING** (`afterok:3691840`) |
+| `sweeps/reactor_horizon` | `tasks` → `oracle` | Delta | `24758418` → `24758422` | 4 / 1 → 100 / 25 | **SUBMITTED** (CPU prerequisites) |
+| `sweeps/reactor_partial_obs` | `gen` → `tasks` → `oracle` | Delta | `24758437` → `446` → `453` | 140 / 25 → 2 / 1 → 50 / 25 | **SUBMITTED** (CPU prerequisites) |
 
 ### Next stages after DeltaAI GPU jobs finish
 1. Submit `search` and `analyze` on Delta (`bgeh-delta-cpu`):
