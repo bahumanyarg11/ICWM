@@ -85,7 +85,7 @@ Full JSON archive of these pilot verification outputs: [results/pilot_gh200_veri
 
 ---
 
-## 7. Live Slurm Job Tracker (Last updated: 2026-11-29 09:25 CST)
+## 7. Live Slurm Job Tracker (Last updated: 2026-11-29 09:39 CST)
 
 | Domain | Stage | Cluster | Job ID | Units / Tasks | Status |
 |---|---|---|---|---|---|
@@ -103,6 +103,11 @@ Full JSON archive of these pilot verification outputs: [results/pilot_gh200_veri
 | `torax/main` | `plan` | DeltaAI (`ghx4`) | `3691959` | 45 / 16 (3h) | **PENDING** (`afterok:3691840`) |
 | `sweeps/reactor_horizon` | `tasks` → `oracle` | Delta | `24758418` → `24758422` | 4 / 1 → 100 / 25 | **SUBMITTED** (CPU prerequisites) |
 | `sweeps/reactor_partial_obs` | `gen` → `tasks` → `oracle` | Delta | `24758437` → `446` → `453` | 140 / 25 → 2 / 1 → 50 / 25 | **SUBMITTED** (CPU prerequisites) |
+| `sweeps/reactor_cf_training` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695023` → `024` + `025` | 45 / 16 → 4 + 16 | **PENDING** (independent, aging immediately) |
+| `sweeps/reactor_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695026` → `027` + `028` | `afterok:3691792` | **PENDING** (reuses `n7000` from main) |
+| `sweeps/reactor_calibration` | `plan` | DeltaAI (`ghx4`) | `3695029` | `afterok:3691792` | **PENDING** (reuses main models) |
+| `sweeps/reactor_horizon` | `plan` | DeltaAI (`ghx4`) | `3695030` | `afterok:3691792` | **PENDING** (reuses main models) |
+| `sweeps/torax_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695031` → `033` + `034` | `afterok:3691840` | **PENDING** (reuses `n3500` from main) |
 
 ### Next stages after DeltaAI GPU jobs finish
 1. Submit `search` and `analyze` on Delta (`bgeh-delta-cpu`):
