@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("overrides", nargs="*")
         if name == "run":
             p.add_argument("--task-id", type=int, default=None)
-            p.add_argument("--task-stride", type=int, default=1,
+            p.add_argument("--task-stride", type=int, default=None,
                            help="run units task-id, task-id+stride, ... (pack several units into one array task)")
             p.add_argument("--workers", type=int, default=1)
     p = sub.add_parser("status")
@@ -107,7 +107,7 @@ def main(argv: list[str] | None = None) -> int:
     if task_id is None and os.environ.get("SLURM_ARRAY_TASK_ID"):
         task_id = int(os.environ["SLURM_ARRAY_TASK_ID"])
     if task_id is not None:
-        todo = list(range(task_id, len(us), args.task_stride)) if args.task_stride > 1 else [task_id]
+        todo = list(range(task_id, len(us), args.task_stride)) if args.task_stride is not None else [task_id]
         if task_id >= len(us):
             print(f"[icwm] task id {task_id} >= {len(us)} units: nothing to do")
             return 0

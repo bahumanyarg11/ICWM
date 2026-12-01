@@ -85,29 +85,48 @@ Full JSON archive of these pilot verification outputs: [results/pilot_gh200_veri
 
 ---
 
-## 7. Live Slurm Job Tracker (Last updated: 2026-11-29 09:39 CST)
+## 7. Full Model Training Results (Completed 2026-11-30 / 12-01 on DeltaAI GH200s)
+
+All **140 full 30k-step models** (`reactor/main` 45 + `torax/main` 50 + `sweeps/reactor_cf_training` 45) finished with **exit `0:0` and zero errors**, consuming only **~41 GH200 GPU-hours total** (`2,060 / 2,101` GH200 hours remaining). Full per-seed archive: [results/training_summary_2026-12-01.json](../results/training_summary_2026-12-01.json).
+
+### Main Validation Forecast NRMSE (Mean ± SD over 5 Seeds)
+
+| Architecture | Reactor Main (`40`-step val NRMSE) | Reactor GH200 Time | TORAX Main (`20`-step val NRMSE) | TORAX GH200 Time |
+|---|---:|---:|---:|---:|
+| `pe_gru` | **0.0016 ± 0.0001** | 18.5 min | 0.1679 ± 0.0005 | 16.1 min |
+| `transformer` | 0.0022 ± 0.0002 | 4.8 min | 0.2268 ± 0.0535 | 5.3 min |
+| `mlp_ms` | 0.0025 ± 0.0002 | 4.8 min | 0.1673 ± 0.0016 | 4.5 min |
+| `pe_mlp` | 0.0032 ± 0.0001 | 1.8 min | 0.2568 ± 0.0214 | 2.0 min |
+| `koopman` | 0.0038 ± 0.0008 | 3.6 min | 0.1704 ± 0.0018 | 3.7 min |
+| `rssm` | 0.0053 ± 0.0003 | 52.3 min | **0.1662 ± 0.0005** | 41.6 min |
+| `tno` | 0.0059 ± 0.0001 | 3.8 min | 0.2173 ± 0.0080 | 3.8 min |
+| `fno` (spatial) | — | — | 0.1667 ± 0.0010 | 12.9 min |
+| `linear` (DMDc) | 0.0602 ± 0.0000 | <1 s | 0.3099 ± 0.0000 | <1 s |
+| `persistence` | 0.6197 ± 0.0000 | <1 s | 0.7357 ± 0.0000 | <1 s |
+
+---
+
+## 8. Live Slurm Job Tracker (Last updated: 2026-12-01 11:48 CST)
 
 | Domain | Stage | Cluster | Job ID | Units / Tasks | Status |
 |---|---|---|---|---|---|
-| `reactor/main` | `gen` | Delta | `24731297` | 100 / 25 | **DONE** (100/100) |
-| `reactor/main` | `tasks` | Delta | `24731324` | 1 / 1 | **DONE** (1/1) |
-| `reactor/main` | `oracle` | Delta | `24731325` | 25 / 25 | **DONE** (25/25) |
-| `reactor/main` | `train` | DeltaAI (`ghx4`) | `3691792` | 45 / 16 (2h) | **PENDING** (Priority `1778`, aging in `ghx4`) |
-| `reactor/main` | `eval` | DeltaAI (`ghx4`) | `3691793` | 45 / 4 (1h) | **PENDING** (`afterok:3691792`) |
-| `reactor/main` | `plan` | DeltaAI (`ghx4`) | `3691891` | 40 / 16 (3h) | **PENDING** (`afterok:3691792`) |
-| `torax/main` | `gen` | Delta | `24731326` | 200 / 25 | **DONE** (200/200) |
-| `torax/main` | `tasks` | Delta | `24731351` | 1 / 1 | **DONE** (1/1, 49m09s, exit 0) |
-| `torax/main` | `oracle` | Delta | `24731355` | 4 / 4 | **DONE** (4/4, ~2m31s, exit 0) |
-| `torax/main` | `train` | DeltaAI (`ghx4`) | `3691840` | 50 / 16 (2h) | **PENDING** (Priority `1772`, aging in `ghx4`) |
-| `torax/main` | `eval` | DeltaAI (`ghx4`) | `3691841` | 50 / 4 (1h) | **PENDING** (`afterok:3691840`) |
-| `torax/main` | `plan` | DeltaAI (`ghx4`) | `3691959` | 45 / 16 (3h) | **PENDING** (`afterok:3691840`) |
-| `sweeps/reactor_horizon` | `tasks` → `oracle` | Delta | `24758418` → `24758422` | 4 / 1 → 100 / 25 | **SUBMITTED** (CPU prerequisites) |
-| `sweeps/reactor_partial_obs` | `gen` → `tasks` → `oracle` | Delta | `24758437` → `446` → `453` | 140 / 25 → 2 / 1 → 50 / 25 | **SUBMITTED** (CPU prerequisites) |
-| `sweeps/reactor_cf_training` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695023` → `024` + `025` | 45 / 16 → 4 + 16 | **PENDING** (independent, aging immediately) |
-| `sweeps/reactor_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695026` → `027` + `028` | `afterok:3691792` | **PENDING** (reuses `n7000` from main) |
-| `sweeps/reactor_calibration` | `plan` | DeltaAI (`ghx4`) | `3695029` | `afterok:3691792` | **PENDING** (reuses main models) |
-| `sweeps/reactor_horizon` | `plan` | DeltaAI (`ghx4`) | `3695030` | `afterok:3691792` | **PENDING** (reuses main models) |
-| `sweeps/torax_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695031` → `033` + `034` | `afterok:3691840` | **PENDING** (reuses `n3500` from main) |
+| `reactor/main` | `gen` / `tasks` / `oracle` | Delta | `24731297` / `324` / `325` | 100 / 1 / 25 | **DONE** |
+| `reactor/main` | `train` | DeltaAI (`ghx4`) | `3691792` | 45 / 45 | **DONE** (0 errors) |
+| `reactor/main` | `eval` | DeltaAI (`ghx4-int` / `ghx4`) | `3708298` / `3691793` | 45 | **PENDING** (fast-eval queued on `ghx4-interactive`) |
+| `reactor/main` | `plan` | DeltaAI (`ghx4`) | `3691891` | 40 / 16 (3h) | **PENDING** (Priority — unblocked!) |
+| `reactor/main` | `search` | Delta (`cpu`) | `24842252` | 40 / 16 | **SUBMITTED** |
+| `torax/main` | `gen` / `tasks` / `oracle` | Delta | `24731326` / `351` / `355` | 200 / 1 / 4 | **DONE** |
+| `torax/main` | `train` | DeltaAI (`ghx4`) | `3691840` | 50 / 50 | **DONE** (0 errors) |
+| `torax/main` | `eval` | DeltaAI (`ghx4-int` / `ghx4`) | `3708298` / `3691841` | 50 | **PENDING** (fast-eval queued on `ghx4-interactive`) |
+| `torax/main` | `plan` | DeltaAI (`ghx4`) | `3691959` | 45 / 16 (3h) | **PENDING** (Priority — unblocked!) |
+| `torax/main` | `search` | Delta (`cpu`) | `24842253` | 15 / 15 | **SUBMITTED** |
+| `sweeps/reactor_cf_training` | `train` | DeltaAI (`ghx4`) | `3695023` | 45 / 45 | **DONE** (0 errors) |
+| `sweeps/reactor_cf_training` | `eval` / `plan` | DeltaAI (`ghx4-int` / `ghx4`) | `3708298` / `3695024` + `025` | 45 / 45 | **PENDING** (Priority — unblocked!) |
+| `sweeps/reactor_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695026` → `027` + `028` | 15/60 done (n7000 reused) | **PENDING** (Priority — unblocked!) |
+| `sweeps/reactor_calibration` | `plan` | DeltaAI (`ghx4`) | `3695029` | 105 / 16 | **PENDING** (Priority — unblocked!) |
+| `sweeps/reactor_horizon` | `tasks` → `oracle` | Delta (`cpu`) | re-submitting after `--task-stride=1` fix | 2/4 tasks done | **RE-SUBMITTING** (fixed `cli.py` stride bug) |
+| `sweeps/reactor_horizon` | `plan` | DeltaAI (`ghx4`) | `3695030` | 60 / 16 | **PENDING** (Priority — unblocked!) |
+| `sweeps/torax_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695031` → `033` + `034` | 15/45 done (n3500 reused) | **PENDING** (Priority — unblocked!) |
 
 ### Next stages after DeltaAI GPU jobs finish
 1. Submit `search` and `analyze` on Delta (`bgeh-delta-cpu`):
