@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering\small
+\caption{Worst-case model error found with a budget of 512 simulator rollouts per state, reactor\_main: typical error of a random programme, the maximum found by each method, and the ratio to the maximum found by random testing.}
+\label{tab:search:reactor_main}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Model & Typical & max random\_prog & max random\_box & max cem & max guided & random\_box / random & cem / random & guided / random \\
+\midrule
+Linear (DMDc) & 0.0456 & 0.156 & 0.41 & 0.994 & 1.01 & 2.69 & 6.36 & 6.45 \\
+MLP (multi-step) & 0.00222 & 0.00769 & 0.0541 & 0.285 & 0.409 & 7.73 & 47 & 71.4 \\
+Deep Koopman & 0.00356 & 0.0108 & 0.0737 & 0.33 & 0.47 & 7.44 & 35.4 & 52.2 \\
+Prob. ensemble MLP & 0.00284 & 0.0164 & 0.294 & 1.15 & 1.25 & 19.8 & 113 & 139 \\
+Prob. ensemble GRU & 0.00127 & 0.00764 & 0.0639 & 0.255 & 0.38 & 9.1 & 44.3 & 69.6 \\
+RSSM (Dreamer) & 0.00438 & 0.015 & 0.119 & 0.347 & 0.408 & 8.96 & 25.9 & 30.8 \\
+Transformer & 0.00212 & 0.00919 & 0.0562 & 0.282 & 0.412 & 7.99 & 47.5 & 74.4 \\
+Neural operator (time) & 0.0059 & 0.0179 & 0.0769 & 0.22 & 0.364 & 4.54 & 12.9 & 21.9 \\
+\bottomrule
+\end{tabular}
+\end{table}

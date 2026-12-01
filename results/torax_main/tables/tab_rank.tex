@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering\small
+\caption{Agreement between model rankings, torax\_main: Kendall $\tau_b$ and Spearman $\rho$ between two scores across architectures (1 = identical ranking). 95\% bootstrap intervals.}
+\label{tab:rank:torax_main}
+\begin{tabular}{lrrr}
+\toprule
+Scores compared & Models & Kendall $\tau$ & Spearman $\rho$ \\
+\midrule
+forecast vs ree\_single & 10 & 0.56 {\scriptsize[0.29, 0.64]} & 0.72 {\scriptsize[0.39, 0.78]} \\
+forecast vs cf\_single & 10 & 0.6 {\scriptsize[0.33, 0.73]} & 0.75 {\scriptsize[0.41, 0.81]} \\
+forecast vs ree\_step & 10 & 0.64 {\scriptsize[0.33, 0.73]} & 0.77 {\scriptsize[0.41, 0.81]} \\
+forecast vs cf\_step & 10 & 0.33 {\scriptsize[0.022, 0.73]} & 0.47 {\scriptsize[-0.0064, 0.81]} \\
+forecast vs ree\_seq\_train & 10 & 1 {\scriptsize[0.82, 1]} & 1 {\scriptsize[0.9, 1]} \\
+forecast vs cf\_seq\_train & 10 & 0.78 {\scriptsize[0.69, 1]} & 0.89 {\scriptsize[0.85, 1]} \\
+forecast vs ree\_seq\_ood & 10 & 0.42 {\scriptsize[0.2, 0.51]} & 0.62 {\scriptsize[0.32, 0.67]} \\
+forecast vs cf\_seq\_ood & 10 & 0.47 {\scriptsize[0.2, 0.51]} & 0.66 {\scriptsize[0.32, 0.67]} \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -16,8 +16,8 @@ source "$REPO/slurm/site.env"
 source "$REPO/slurm/activate.sh"
 cd "$REPO"
 export ICWM_GIT_COMMIT=$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)
-export PYTHONUNBUFFERED=1 OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-1} MKL_NUM_THREADS=${SLURM_CPUS_PER_TASK:-1}
-[ "$WORKERS" -gt 1 ] && export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1
+export PYTHONUNBUFFERED=1 OMP_NUM_THREADS=${SLURM_CPUS_PER_TASK:-1} MKL_NUM_THREADS=${SLURM_CPUS_PER_TASK:-1} OPENBLAS_NUM_THREADS=${SLURM_CPUS_PER_TASK:-1}
+[ "$WORKERS" -gt 1 ] && export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 TASK=${SLURM_ARRAY_TASK_ID:-0}
 echo "[job] $(date) host=$(hostname) system=$SYSTEM stage=$STAGE task=$TASK stride=$STRIDE restart=${SLURM_RESTART_COUNT:-0}"
 

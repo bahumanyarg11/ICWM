@@ -103,3 +103,16 @@ def test_rank_agreement_bootstrap_separated_models():
     opp = rank_agreement_bootstrap(a, b, mean, mean, n_boot=50)
     assert same["kendall"] == 1.0 and same["kendall_lo"] == 1.0
     assert opp["kendall"] == -1.0 and opp["kendall_hi"] == -1.0
+
+
+def test_magnitude_bins_groups_clipped_values():
+    from icwm.analysis.stats import _magnitude_bins
+    rng = np.random.default_rng(0)
+    nominal = np.repeat([0.25, 0.5, 1.0, 2.0, 4.0], 200)
+    clipped = rng.uniform(0.3, 3.9, 150)
+    mags = np.concatenate([nominal, clipped])
+    bins = _magnitude_bins(mags)
+    assert len(bins) == 5
+    assert sum(int(sel.sum()) for _, sel in bins) == len(mags)
+    centers = [float(lab) for lab, _ in bins]
+    assert centers == sorted(centers)

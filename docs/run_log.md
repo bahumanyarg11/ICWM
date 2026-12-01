@@ -106,31 +106,65 @@ All **140 full 30k-step models** (`reactor/main` 45 + `torax/main` 50 + `sweeps/
 
 ---
 
-## 8. Live Slurm Job Tracker (Last updated: 2026-12-01 11:48 CST)
+## 8. First Real Paper Results (`smoke: false`, `n_boot: 2000`, 5 Seeds — Partial Before `plan` Completes)
+
+Generated on NCSA Delta (`24847340`) via `icwm analyze --allow-partial -c configs/reactor/main.yaml configs/torax/main.yaml configs/sweeps/reactor_cf_training.yaml` (`3m 30s`). All tables, vector PDF figures, and [results/manifest.json](../results/manifest.json) are archived in `results/`.
+
+### 8.1 Bug Fix Found During `analyze`
+- Actuator clipping in `src/icwm/data/generate.py` records continuous applied magnitudes (`mag`), which caused `np.unique(np.round(abs(mag), 3))` in `src/icwm/analysis/stats.py` to generate **1,248** dose-response groups per model on `reactor/main` (`938` single, `310` step) and **847** on `torax/main` instead of 4–5 levels (causing >30 min hangs and noisy `n=1` points in `fig_dose_response.pdf`).
+- Fixed via `_magnitude_bins()` in `src/icwm/analysis/stats.py` (log-midpoint binning around dominant nominal levels labeled by mean applied size), sliced masking before `cluster_sums`, cached/vectorized `bootstrap` & `rank_agreement_bootstrap` in `src/icwm/eval/metrics.py`, `OPENBLAS_NUM_THREADS` in `slurm/job.sbatch`, and a regression test in `tests/test_metrics.py`.
+
+### 8.2 Headline Rank-Reversal Results (`tab_rank.tex`)
+
+| Comparison | Reactor Main (9 models) Kendall $\tau$ / Spearman $\rho$ | TORAX Main (10 models) Kendall $\tau$ / Spearman $\rho$ |
+|---|---:|---:|
+| Forecast vs. REE (`seq_train`, in-range) | **1.00** `[0.89, 1.00]` / **1.00** `[0.97, 1.00]` | **1.00** `[0.82, 1.00]` / **1.00** `[0.90, 1.00]` |
+| Forecast vs. REE (`single`) | **0.61** `[0.56, 0.78]` / **0.73** `[0.65, 0.87]` | **0.56** `[0.29, 0.64]` / **0.72** `[0.39, 0.78]` |
+| Forecast vs. REE (`step`) | **0.61** `[0.39, 0.78]` / **0.75** `[0.53, 0.92]` | **0.64** `[0.33, 0.73]` / **0.77** `[0.41, 0.81]` |
+| Forecast vs. CF (`step`) | **0.61** `[0.44, 0.83]` / **0.75** `[0.55, 0.93]` | **0.33** `[0.02, 0.73]` / **0.47** `[-0.01, 0.81]` |
+| Forecast vs. REE (`seq_ood`, out-of-range) | **0.50** `[0.22, 0.50]` / **0.57** `[0.33, 0.63]` | **0.42** `[0.20, 0.51]` / **0.62** `[0.32, 0.67]` |
+| Forecast vs. CF (`seq_ood`, out-of-range) | **0.22** `[0.11, 0.44]` / **0.33** `[0.18, 0.50]` | **0.47** `[0.20, 0.51]` / **0.66** `[0.32, 0.67]` |
+
+Key architecture reversals:
+- **Reactor:** `Transformer` is #2 in held-out forecast (`0.00244`) yet worst among learned models in OOD sequence REE (`0.0504`, **4.0× worse** than `MLP (multi-step)` at `0.0126`) and Top-1 action ranking (`0.88` vs. `0.98` for Koopman/PE-GRU/RSSM/TNO).
+- **TORAX:** `FNO` (spatial neural operator) ties for #2 in forecast (`0.207`), yet explodes on interventions (`REE single = 2.51`, `step = 1.73`, `seq_ood = 5.24` — >5× worse than ignoring the action).
+- **Causality probe:** `TNO` (temporal neural operator) shows measurable acausal leakage (`0.031` Reactor, `0.092` TORAX), while every causal architecture measures `0.000`.
+
+### 8.3 Worst-Case Adversarial Search Inside the Training Box (`tab_search.tex`)
+- **Reactor (`40/40` complete, 512 rollouts/state, strictly inside training box):** Guided search finds errors **22×–139× larger** than random testing max (`PE-GRU`: typical `0.00127` → guided `0.380` [`69.6×`]; `Transformer`: `0.00212` → `0.412` [`74.4×`]; `MLP (multi-step)`: `0.00222` → `0.409` [`71.4×`]; `PE-MLP`: `0.00284` → `1.25` [`139×`]).
+- **TORAX (partial `6/15` complete, 128 rollouts/state):** `PE-MLP`: typical `0.138` → guided `20.9` (`36.3×` random max); `Transformer`: `0.0642` → `7.67` (`55.6×` random max).
+
+### 8.4 Counterfactual-Branch Training Sweep (`sweeps/tables/tab_sweep_reactor_cf_training.tex`)
+- Adding counterfactual training branches (`with_branches`) reduces forecast variance (`Transformer`: `0.0206 -> 0.00264`, `PE-MLP`: `0.0689 -> 0.0147`), but leaves out-of-range counterfactual error (`CF out of range`) largely unchanged (`MLP`: `0.0142 -> 0.0141`, `Transformer`: `0.0652 -> 0.0606`, `TNO`: `0.0273 -> 0.0277`).
+
+---
+
+## 9. Live Slurm Job Tracker (Last updated: 2026-12-01 15:05 CST)
 
 | Domain | Stage | Cluster | Job ID | Units / Tasks | Status |
 |---|---|---|---|---|---|
 | `reactor/main` | `gen` / `tasks` / `oracle` | Delta | `24731297` / `324` / `325` | 100 / 1 / 25 | **DONE** |
-| `reactor/main` | `train` | DeltaAI (`ghx4`) | `3691792` | 45 / 45 | **DONE** (0 errors) |
-| `reactor/main` | `eval` | DeltaAI (`ghx4-int` / `ghx4`) | `3708298` / `3691793` | 45 | **PENDING** (fast-eval queued on `ghx4-interactive`) |
-| `reactor/main` | `plan` | DeltaAI (`ghx4`) | `3691891` | 40 / 16 (3h) | **PENDING** (Priority — unblocked!) |
-| `reactor/main` | `search` | Delta (`cpu`) | `24842252` | 40 / 16 | **SUBMITTED** |
+| `reactor/main` | `train` / `eval` | DeltaAI | `3691792` / `3708298` | 45 / 45 | **DONE** |
+| `reactor/main` | `search` | Delta (`cpu`) | `24842252` | 40 / 40 | **DONE** |
+| `reactor/main` | `plan` | DeltaAI (`ghx4`) | `3691891` | 40 / 16 (3h) | **PENDING** (Priority — unblocked) |
 | `torax/main` | `gen` / `tasks` / `oracle` | Delta | `24731326` / `351` / `355` | 200 / 1 / 4 | **DONE** |
-| `torax/main` | `train` | DeltaAI (`ghx4`) | `3691840` | 50 / 50 | **DONE** (0 errors) |
-| `torax/main` | `eval` | DeltaAI (`ghx4-int` / `ghx4`) | `3708298` / `3691841` | 50 | **PENDING** (fast-eval queued on `ghx4-interactive`) |
-| `torax/main` | `plan` | DeltaAI (`ghx4`) | `3691959` | 45 / 16 (3h) | **PENDING** (Priority — unblocked!) |
-| `torax/main` | `search` | Delta (`cpu`) | `24842253` | 15 / 15 | **SUBMITTED** |
-| `sweeps/reactor_cf_training` | `train` | DeltaAI (`ghx4`) | `3695023` | 45 / 45 | **DONE** (0 errors) |
-| `sweeps/reactor_cf_training` | `eval` / `plan` | DeltaAI (`ghx4-int` / `ghx4`) | `3708298` / `3695024` + `025` | 45 / 45 | **PENDING** (Priority — unblocked!) |
-| `sweeps/reactor_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695026` → `027` + `028` | 15/60 done (n7000 reused) | **PENDING** (Priority — unblocked!) |
-| `sweeps/reactor_calibration` | `plan` | DeltaAI (`ghx4`) | `3695029` | 105 / 16 | **PENDING** (Priority — unblocked!) |
-| `sweeps/reactor_horizon` | `tasks` → `oracle` | Delta (`cpu`) | re-submitting after `--task-stride=1` fix | 2/4 tasks done | **RE-SUBMITTING** (fixed `cli.py` stride bug) |
-| `sweeps/reactor_horizon` | `plan` | DeltaAI (`ghx4`) | `3695030` | 60 / 16 | **PENDING** (Priority — unblocked!) |
-| `sweeps/torax_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695031` → `033` + `034` | 15/45 done (n3500 reused) | **PENDING** (Priority — unblocked!) |
+| `torax/main` | `train` / `eval` | DeltaAI | `3691840` / `3708298` | 50 / 50 | **DONE** |
+| `torax/main` | `search` | Delta (`cpu`) | `24842253` | 6 / 15 done (11 running) | **RUNNING** |
+| `torax/main` | `plan` | DeltaAI (`ghx4`) | `3691959` | 45 / 16 (3h) | **PENDING** (Priority — unblocked) |
+| `sweeps/reactor_cf_training` | `train` / `eval` | DeltaAI | `3695023` / `3708298` | 45 / 45 | **DONE** |
+| `sweeps/reactor_cf_training` | `plan` | DeltaAI (`ghx4`) | `3695025` | 45 / 16 | **PENDING** (Priority — unblocked) |
+| `sweeps/reactor_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695026` → `027` + `028` | 15/60 done (n7000 reused) | **PENDING** (Priority — unblocked) |
+| `sweeps/reactor_calibration` | `plan` | DeltaAI (`ghx4`) | `3695029` | 105 / 16 | **PENDING** (Priority — unblocked) |
+| `sweeps/reactor_horizon` | `tasks` → `oracle` | Delta (`cpu`) | `24842348` → `24842350` | 3/4 tasks, 25/100 oracle | **PENDING** |
+| `sweeps/reactor_horizon` | `plan` | DeltaAI (`ghx4`) | `3695030` | 60 / 16 | **PENDING** (Priority — unblocked) |
+| `sweeps/reactor_partial_obs` | `gen` / `tasks` → `oracle` | Delta (`cpu`) | `24842353` (oracle) | 140/140 gen, 2/2 tasks, 25/50 oracle | **PENDING** (unblocked) |
+| `sweeps/reactor_partial_obs` | `train` → `eval` | DeltaAI (`ghx4`) | `3709029` → `3709032` | 18/36 done (full reused) | **PENDING** |
+| `sweeps/reactor_planner_budget` | `plan` | DeltaAI (`ghx4`) | `3709036` | 75 / 16 | **PENDING** |
+| `sweeps/torax_planner_budget` | `plan` | DeltaAI (`ghx4`) | `3709037` | 45 / 16 | **PENDING** |
+| `sweeps/reactor_model_size` | `train` → `eval` → `plan` | DeltaAI (`ghx4`) | `3709038` → `039` → `040` | 39 / 39 / 45 | **PENDING** |
+| `sweeps/torax_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695031` → `033` + `034` | 15/45 done (n3500 reused) | **PENDING** (Priority — unblocked) |
 
-### Next stages after DeltaAI GPU jobs finish
-1. Submit `search` and `analyze` on Delta (`bgeh-delta-cpu`):
-   - `slurm/submit.sh delta configs/reactor/main.yaml search analyze`
-   - `slurm/submit.sh delta configs/torax/main.yaml search analyze`
-2. Inspect decision-point tables (`tab_rank.tex`) and copy `$ICWM_ROOT/results/` (`manifest.json`, `tables/*.tex`, `figures/*.pdf`) into the repo and push.
-3. Submit priority ablation sweeps (`reactor_data_size`, `reactor_cf_training`, `reactor_calibration`, `reactor_horizon`, `reactor_planner_budget`, `torax_data_size`).
+### Next stages after DeltaAI `plan` + sweep jobs complete
+1. Submit `sweeps/reactor_partial_obs` `plan` on DeltaAI once `oracle` (`24842353`) finishes.
+2. Re-run full `icwm analyze` (without `--allow-partial`) across `configs/reactor/main.yaml`, `configs/torax/main.yaml`, and all completed `configs/sweeps/*.yaml` to add `tab_planning`, `tab_fix`, `tab_coverage`, `tab_mpc`, `fig_exploitation`, `fig_fix`, `fig_coverage`, and full `torax/main` `tab_search`.
+3. Update `results/` and `docs/run_log.md` and push final paper tables/figures to GitHub.

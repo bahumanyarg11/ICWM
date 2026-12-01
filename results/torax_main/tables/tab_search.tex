@@ -1,0 +1,13 @@
+\begin{table}[t]
+\centering\small
+\caption{Worst-case model error found with a budget of 128 simulator rollouts per state, torax\_main: typical error of a random programme, the maximum found by each method, and the ratio to the maximum found by random testing.}
+\label{tab:search:torax_main}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Model & Typical & max random\_prog & max random\_box & max cem & max guided & random\_box / random & cem / random & guided / random \\
+\midrule
+Prob. ensemble MLP & 0.138 & 0.72 & 11.1 & 13.5 & 20.9 & 18.2 & 24.1 & 36.3 \\
+Transformer & 0.0642 & 0.58 & 8.87 & 7.76 & 7.67 & 54.7 & 52.3 & 55.6 \\
+\bottomrule
+\end{tabular}
+\end{table}

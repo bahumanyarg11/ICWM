@@ -1,0 +1,21 @@
+\begin{table}[t]
+\centering\small
+\caption{Forecast error and relative effect error (REE) by intervention type, torax\_main. Forecast: normalised RMSE of held-out factual rollouts. REE $=1$ is the error of a model that ignores the intervention. Sign: fraction of responding variables whose direction of change is predicted correctly. Brackets: 95\% bootstrap intervals over seeds and test trajectories.}
+\label{tab:models:torax_main}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Model & Params & Forecast & REE single-step & REE sustained & REE new sequence (in range) & REE new sequence (out of range) & Sign \\
+\midrule
+Persistence & 0 & 0.708 {\scriptsize[0.663, 0.771]} & 1 {\scriptsize[1, 1]} & 1 {\scriptsize[1, 1]} & 1 {\scriptsize[1, 1]} & 1 {\scriptsize[1, 1]} & 0 {\scriptsize[0, 0]} \\
+Linear (DMDc) & 0 & 0.326 {\scriptsize[0.248, 0.435]} & 1 {\scriptsize[0.732, 1]} & 1 {\scriptsize[0.728, 1]} & 0.534 {\scriptsize[0.475, 0.61]} & 0.977 {\scriptsize[0.602, 0.992]} & 0.92 {\scriptsize[0.91, 0.92]} \\
+MLP (multi-step) & 640,108 & 0.204 {\scriptsize[0.0406, 0.346]} & 1 {\scriptsize[0.584, 1]} & 1 {\scriptsize[0.414, 1]} & 0.271 {\scriptsize[0.0748, 0.427]} & 0.968 {\scriptsize[0.372, 0.989]} & 0.98 {\scriptsize[0.98, 0.99]} \\
+Deep Koopman & 785,516 & 0.205 {\scriptsize[0.0569, 0.344]} & 1 {\scriptsize[0.474, 1]} & 1 {\scriptsize[0.362, 1]} & 0.277 {\scriptsize[0.0967, 0.429]} & 0.97 {\scriptsize[0.436, 0.99]} & 0.98 {\scriptsize[0.98, 0.98]} \\
+Prob. ensemble MLP & 3,477,776 & 0.289 {\scriptsize[0.185, 0.404]} & 1 {\scriptsize[1, 1.16]} & 1 {\scriptsize[0.683, 1]} & 0.43 {\scriptsize[0.304, 0.54]} & 1 {\scriptsize[0.701, 1.36]} & 0.96 {\scriptsize[0.94, 0.97]} \\
+Prob. ensemble GRU & 5,073,936 & 0.204 {\scriptsize[0.0566, 0.341]} & 1 {\scriptsize[0.583, 1]} & 1 {\scriptsize[0.366, 1]} & 0.275 {\scriptsize[0.0963, 0.427]} & 0.967 {\scriptsize[0.364, 0.989]} & 0.98 {\scriptsize[0.98, 0.98]} \\
+RSSM (Dreamer) & 1,934,060 & 0.196 {\scriptsize[0.0248, 0.336]} & 1 {\scriptsize[0.46, 1]} & 1 {\scriptsize[0.303, 1]} & 0.262 {\scriptsize[0.0513, 0.419]} & 0.966 {\scriptsize[0.325, 0.988]} & 0.99 {\scriptsize[0.99, 0.99]} \\
+Transformer & 1,828,332 & 0.456 {\scriptsize[0.156, 0.796]} & 1 {\scriptsize[1, 16.9]} & 1 {\scriptsize[1, 1.78]} & 0.73 {\scriptsize[0.305, 1.13]} & 1.01 {\scriptsize[0.965, 1.31]} & 0.97 {\scriptsize[0.96, 0.97]} \\
+Neural operator (time) & 436,908 & 0.232 {\scriptsize[0.115, 0.364]} & 1 {\scriptsize[0.798, 1]} & 1 {\scriptsize[0.44, 1]} & 0.342 {\scriptsize[0.21, 0.477]} & 1.17 {\scriptsize[1.02, 3.27]} & 0.93 {\scriptsize[0.93, 0.93]} \\
+Neural operator (space) & 227,852 & 0.207 {\scriptsize[0.0439, 0.345]} & 2.51 {\scriptsize[1.17, 1.01e+03]} & 1.73 {\scriptsize[1.06, 173]} & 0.281 {\scriptsize[0.0918, 0.429]} & 5.24 {\scriptsize[1.13, 29.3]} & 0.98 {\scriptsize[0.98, 0.98]} \\
+\bottomrule
+\end{tabular}
+\end{table}

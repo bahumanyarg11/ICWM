@@ -36,23 +36,57 @@ def cf_sums(rec: dict) -> dict:
     out = {"ids": ids, "C": C}
     masks = {name: fn(rec) for name, fn in CATEGORIES.items()}
     out["masks"] = masks
+    S, _, H = rec["e_f"].shape
     for name, mk in masks.items():
         if not mk.any():
             continue
-        w = mk.astype(float)[None, :, None]
-        H = rec["e_f"].shape[-1]
+        idx_m = idx[mk]
+        cos_m = rec["cos"][:, mk]
+        sign_m = rec["sign"][:, mk]
+        cnt_c = np.bincount(idx_m, minlength=C).astype(np.float64)
         s = {
-            "f2": cluster_sums(rec["e_f"] ** 2 * w, idx, C), "cf2": cluster_sums(rec["e_cf"] ** 2 * w, idx, C),
-            "eff2": cluster_sums(rec["e_eff"] ** 2 * w, idx, C), "n2": cluster_sums(rec["n_eff"] ** 2 * w, idx, C),
-            "nh2": cluster_sums(rec["n_eff_hat"] ** 2 * w, idx, C),
-            "cos": cluster_sums(np.where(mk[None, :, None], rec["cos"], np.nan), idx, C),
-            "cos_n": cluster_sums(np.isfinite(rec["cos"]) * w, idx, C),
-            "sign": cluster_sums(np.where(mk[None, :, None], rec["sign"], np.nan), idx, C),
-            "sign_n": cluster_sums(np.isfinite(rec["sign"]) * w, idx, C),
-            "cnt": cluster_sums(np.broadcast_to(w, rec["e_f"].shape), idx, C),
+            "f2": cluster_sums(rec["e_f"][:, mk] ** 2, idx_m, C),
+            "cf2": cluster_sums(rec["e_cf"][:, mk] ** 2, idx_m, C),
+            "eff2": cluster_sums(rec["e_eff"][:, mk] ** 2, idx_m, C),
+            "n2": cluster_sums(rec["n_eff"][:, mk] ** 2, idx_m, C),
+            "nh2": cluster_sums(rec["n_eff_hat"][:, mk] ** 2, idx_m, C),
+            "cos": cluster_sums(cos_m, idx_m, C),
+            "cos_n": cluster_sums(np.isfinite(cos_m).astype(np.float64), idx_m, C),
+            "sign": cluster_sums(sign_m, idx_m, C),
+            "sign_n": cluster_sums(np.isfinite(sign_m).astype(np.float64), idx_m, C),
+            "cnt": np.broadcast_to(cnt_c[None, :, None], (S, C, H)).copy(),
         }
         assert s["f2"].shape[-1] == H
         out[name] = s
+    return out
+
+
+def _magnitude_bins(mags: np.ndarray) -> list[tuple[str, np.ndarray]]:
+    """Group applied intervention magnitudes into dose-response levels.
+
+    When actuator clipping creates hundreds of near-duplicate applied sizes, bin
+    around the dominant nominal levels (geometric midpoints) and label each bin
+    by its mean applied magnitude.
+    """
+    vals, cnts = np.unique(np.round(mags, 3), return_counts=True)
+    if len(vals) <= 12:
+        return [(f"{lv:g}", np.abs(mags - lv) < 5e-4) for lv in vals]
+    modes = np.sort(vals[(vals > 0) & (cnts >= max(10, 0.05 * len(mags)))])
+    if len(modes) >= 2:
+        edges = np.sqrt(modes[:-1] * modes[1:])
+        bid = np.searchsorted(edges, mags)
+        out = []
+        for b in range(len(modes)):
+            sel = bid == b
+            if sel.any():
+                out.append((f"{float(mags[sel].mean()):.3g}", sel))
+        return out
+    edges = np.unique(np.quantile(mags, np.linspace(0.0, 1.0, 6)))
+    out = []
+    for b in range(len(edges) - 1):
+        sel = (mags >= edges[b]) & (mags <= edges[b + 1] if b == len(edges) - 2 else mags < edges[b + 1])
+        if sel.any():
+            out.append((f"{float(mags[sel].mean()):.3g}", sel))
     return out
 
 
@@ -61,6 +95,7 @@ def cf_stats(cf: dict, n_boot: int, dt: float) -> dict:
     res = {}
     for m, rec in cf.items():
         sums = cf_sums(rec)
+        S, _, H = rec["e_f"].shape
         r: dict = {"n_seeds": len(rec["seeds"]), "n_trajectories": sums["C"],
                    "n_params": rec["info"][0].get("n_params"),
                    "train_seconds": float(np.mean([i.get("train_seconds", np.nan) for i in rec["info"]])),
@@ -68,54 +103,64 @@ def cf_stats(cf: dict, n_boot: int, dt: float) -> dict:
         base = sums.get("seq_train") or next(v for k, v in sums.items() if k in CATEGORIES)
         # ordinary held-out forecasting: factual continuations at the branch points
         fs = {"f2": base["f2"], "cnt": base["cnt"]}
-        r["forecast"] = bootstrap(lambda f2, cnt: _ratio(f2.sum(), cnt.sum()), fs, n_boot)
+        r["forecast"] = bootstrap(lambda f2, cnt: _ratio(f2, cnt), {"f2": base["f2"].sum(-1), "cnt": base["cnt"].sum(-1)}, n_boot)
         r["forecast_h"] = bootstrap(lambda f2, cnt: _ratio(f2, cnt), fs, n_boot)
-        r["forecast_h1"] = bootstrap(lambda f2, cnt: _ratio(f2[0], cnt[0]), fs, n_boot)
+        r["forecast_h1"] = bootstrap(lambda f2, cnt: _ratio(f2, cnt), {"f2": base["f2"][..., 0], "cnt": base["cnt"][..., 0]}, n_boot)
         r["forecast_growth"] = growth_rate(np.asarray(r["forecast_h"]["value"]), 1.0)
         for name in CATEGORIES:
             if name not in sums:
                 continue
             s = sums[name]
             c = {}
-            c["cf"] = bootstrap(lambda cf2, cnt: _ratio(cf2.sum(), cnt.sum()), {"cf2": s["cf2"], "cnt": s["cnt"]}, n_boot)
+            c["cf"] = bootstrap(lambda cf2, cnt: _ratio(cf2, cnt), {"cf2": s["cf2"].sum(-1), "cnt": s["cnt"].sum(-1)}, n_boot)
             c["cf_h"] = bootstrap(lambda cf2, cnt: _ratio(cf2, cnt), {"cf2": s["cf2"], "cnt": s["cnt"]}, n_boot)
-            c["ree"] = bootstrap(lambda eff2, n2: _ratio(eff2.sum(), n2.sum()), {"eff2": s["eff2"], "n2": s["n2"]}, n_boot)
+            c["ree"] = bootstrap(lambda eff2, n2: _ratio(eff2, n2), {"eff2": s["eff2"].sum(-1), "n2": s["n2"].sum(-1)}, n_boot)
             c["ree_h"] = bootstrap(lambda eff2, n2: _ratio(eff2, n2), {"eff2": s["eff2"], "n2": s["n2"]}, n_boot)
-            c["gain"] = bootstrap(lambda nh2, n2: _ratio(nh2.sum(), n2.sum()), {"nh2": s["nh2"], "n2": s["n2"]}, n_boot)
-            c["cos"] = bootstrap(lambda cos, cos_n: cos.sum() / max(cos_n.sum(), 1.0), {"cos": s["cos"], "cos_n": s["cos_n"]}, n_boot)
-            c["sign"] = bootstrap(lambda sign, sign_n: sign.sum() / max(sign_n.sum(), 1.0),
-                                  {"sign": s["sign"], "sign_n": s["sign_n"]}, n_boot)
+            c["gain"] = bootstrap(lambda nh2, n2: _ratio(nh2, n2), {"nh2": s["nh2"].sum(-1), "n2": s["n2"].sum(-1)}, n_boot)
+            c["cos"] = bootstrap(lambda cos, cos_n: cos / max(cos_n, 1.0),
+                                 {"cos": s["cos"].sum(-1), "cos_n": s["cos_n"].sum(-1)}, n_boot)
+            c["sign"] = bootstrap(lambda sign, sign_n: sign / max(sign_n, 1.0),
+                                  {"sign": s["sign"].sum(-1), "sign_n": s["sign_n"].sum(-1)}, n_boot)
             c["effect_size"] = float(_ratio(s["n2"].sum(), s["cnt"].sum()))
             c["cf_growth"] = growth_rate(np.asarray(c["cf_h"]["value"]), 1.0)
             c["n_branches"] = int(sums["masks"][name].sum())
             r[name] = c
         # dose-response: by intervention size
         idx, C = np.unique(rec["traj"], return_inverse=True)[1], sums["C"]
+        eff2_sum = (rec["e_eff"] ** 2).sum(-1)
+        n2_sum = (rec["n_eff"] ** 2).sum(-1)
+        nh2_sum = (rec["n_eff_hat"] ** 2).sum(-1)
+        cf2_sum = (rec["e_cf"] ** 2).sum(-1)
         for name in ("single", "step"):
             mk = sums["masks"][name]
             if not mk.any():
                 continue
-            levels = np.unique(np.round(np.abs(rec["mag"][mk]), 3))
+            mk_idx = np.flatnonzero(mk)
+            mags = np.abs(rec["mag"][mk_idx])
             by = {}
-            for lv in levels:
-                w = (mk & (np.abs(np.abs(rec["mag"]) - lv) < 5e-4)).astype(float)[None, :, None]
-                s2 = {"eff2": cluster_sums(rec["e_eff"] ** 2 * w, idx, C), "n2": cluster_sums(rec["n_eff"] ** 2 * w, idx, C),
-                      "nh2": cluster_sums(rec["n_eff_hat"] ** 2 * w, idx, C)}
-                by[f"{lv:g}"] = {"ree": bootstrap(lambda eff2, n2, nh2: _ratio(eff2.sum(), n2.sum()), s2, n_boot),
-                                 "gain": bootstrap(lambda eff2, n2, nh2: _ratio(nh2.sum(), n2.sum()), s2, n_boot),
-                                 "n": int(w.sum())}
+            for label, sel in _magnitude_bins(mags):
+                rows = mk_idx[sel]
+                idx_r = idx[rows]
+                s2 = {"eff2": cluster_sums(eff2_sum[:, rows], idx_r, C),
+                      "n2": cluster_sums(n2_sum[:, rows], idx_r, C),
+                      "nh2": cluster_sums(nh2_sum[:, rows], idx_r, C)}
+                by[label] = {"ree": bootstrap(lambda eff2, n2: _ratio(eff2, n2), {"eff2": s2["eff2"], "n2": s2["n2"]}, n_boot),
+                             "gain": bootstrap(lambda nh2, n2: _ratio(nh2, n2), {"nh2": s2["nh2"], "n2": s2["n2"]}, n_boot),
+                             "n": int(len(rows))}
             r[name]["by_magnitude"] = by
         # distance from the training data (all branches pooled, quartile bins of the kNN distance)
         knn = rec["knn"].mean(0) if rec["knn"].ndim == 2 else rec["knn"]
         edges = np.quantile(knn, [0, 0.25, 0.5, 0.75, 1.0])
         bins = []
         for b in range(4):
-            w = ((knn >= edges[b]) & (knn <= edges[b + 1] if b == 3 else knn < edges[b + 1])).astype(float)[None, :, None]
-            s2 = {"eff2": cluster_sums(rec["e_eff"] ** 2 * w, idx, C), "n2": cluster_sums(rec["n_eff"] ** 2 * w, idx, C),
-                  "cf2": cluster_sums(rec["e_cf"] ** 2 * w, idx, C), "cnt": cluster_sums(np.broadcast_to(w, rec["e_cf"].shape), idx, C)}
+            sel = (knn >= edges[b]) & (knn <= edges[b + 1] if b == 3 else knn < edges[b + 1])
+            idx_r = idx[sel]
+            cnt_r = np.broadcast_to(np.bincount(idx_r, minlength=C).astype(np.float64)[None, :] * H, (S, C)).copy()
+            s2 = {"eff2": cluster_sums(eff2_sum[:, sel], idx_r, C), "n2": cluster_sums(n2_sum[:, sel], idx_r, C),
+                  "cf2": cluster_sums(cf2_sum[:, sel], idx_r, C), "cnt": cnt_r}
             bins.append({"knn_lo": float(edges[b]), "knn_hi": float(edges[b + 1]),
-                         "ree": bootstrap(lambda eff2, n2, cf2, cnt: _ratio(eff2.sum(), n2.sum()), s2, n_boot),
-                         "cf": bootstrap(lambda eff2, n2, cf2, cnt: _ratio(cf2.sum(), cnt.sum()), s2, n_boot)})
+                         "ree": bootstrap(lambda eff2, n2: _ratio(eff2, n2), {"eff2": s2["eff2"], "n2": s2["n2"]}, n_boot),
+                         "cf": bootstrap(lambda cf2, cnt: _ratio(cf2, cnt), {"cf2": s2["cf2"], "cnt": s2["cnt"]}, n_boot)})
         r["by_distance"] = bins
         if "kv_true" in rec:    # does the model order the alternative actions at a branch point correctly?
             r["ranking"] = action_ranking(rec, idx, C, n_boot)
@@ -137,9 +182,10 @@ def action_ranking(rec: dict, idx: np.ndarray, C: int, n_boot: int) -> dict:
     pred = rec["kv_pred"][:, :, -1, 0]                                   # [S, M]
     key = rec["traj"].astype(np.int64) * 100000 + rec["t0"].astype(np.int64)
     _, group = np.unique(key, return_inverse=True)
+    order = np.argsort(group, kind="mergesort")
+    _, starts = np.unique(group[order], return_index=True)
     rho, top, cl = [], [], []
-    for g in range(group.max() + 1):
-        m = np.nonzero(group == g)[0]
+    for m in np.split(order, starts[1:]):
         if len(m) < 3 or np.ptp(true[m]) == 0:
             continue
         rt = rankdata(true[m])
@@ -154,8 +200,8 @@ def action_ranking(rec: dict, idx: np.ndarray, C: int, n_boot: int) -> dict:
         return {}
     rho, top, cl = np.stack(rho, 1), np.stack(top, 1), np.array(cl)       # [S, G]
     sums = {"rho": cluster_sums(rho, cl, C), "top": cluster_sums(top, cl, C), "n": cluster_sums(np.ones_like(rho), cl, C)}
-    return {"spearman": bootstrap(lambda rho, top, n: rho.sum() / max(n.sum(), 1.0), sums, n_boot),
-            "top1": bootstrap(lambda rho, top, n: top.sum() / max(n.sum(), 1.0), sums, n_boot),
+    return {"spearman": bootstrap(lambda rho, top, n: rho / max(n, 1.0), sums, n_boot),
+            "top1": bootstrap(lambda rho, top, n: top / max(n, 1.0), sums, n_boot),
             "n_points": int(rho.shape[1]), "candidates": int(np.bincount(group).max())}
 
 
