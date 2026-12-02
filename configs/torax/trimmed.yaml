@@ -2,7 +2,7 @@
 base: main.yaml
 name: torax_trimmed
 only_models: [persistence, linear, pe_mlp, transformer, fno]
-data: {name: torax_trimmed_v1, n_traj: 2000}
+data: {name: torax_trimmed_v2, n_traj: 2000}
 train: {seeds: [0, 1, 2]}
 plan:
   n_tasks: 60

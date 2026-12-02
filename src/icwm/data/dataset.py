@@ -109,10 +109,17 @@ class Normalizer:
     act_half: np.ndarray
 
     @staticmethod
-    def fit(train: Split, meta: dict) -> "Normalizer":
+    def fit(train: Split, meta: dict, profile_std_floor: float = 0.0) -> "Normalizer":
+        """``profile_std_floor`` > 0 floors the scale of every cell of a radial profile at that fraction of
+        the profile's RMS scale.  A cell pinned by a boundary condition (the pedestal-top temperature in
+        TORAX) has almost no spread, so dividing by its own standard deviation turns a rare, small
+        excursion into tens of 'standard deviations' that dominate every squared-error metric."""
         obs = train.obs.reshape(-1, train.obs.shape[-1])
         mean, std = obs.mean(0), obs.std(0)
         std = np.maximum(std, 1e-8 * np.maximum(1.0, np.abs(mean)))
+        if profile_std_floor > 0:
+            for a, b in meta["sim"]["obs_spec"].get("profiles", {}).values():
+                std[a:b] = np.maximum(std[a:b], profile_std_floor * np.sqrt(np.mean(std[a:b] ** 2)))
         d = np.diff(train.obs, axis=1) / std
         dstd = np.maximum(d.reshape(-1, d.shape[-1]).std(0), 1e-6)
         lo, hi = np.array(meta["sim"]["act_low"]), np.array(meta["sim"]["act_high"])

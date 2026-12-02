@@ -24,10 +24,21 @@ def test_observation_layout(sim):
     obs = sim.reset(np.random.default_rng(0))
     spec = sim.obs_spec
     assert obs.shape == (spec.dim,) == (4 * 25 + 8,)
-    assert set(spec.profiles) == {"T_e", "T_i", "n_e", "q"} and spec.n_grid == 25
+    assert set(spec.profiles) == {"T_e", "T_i", "n_e", "iota"} and spec.n_grid == 25
     assert np.all(np.isfinite(obs))
     assert 3.0 <= obs[spec.index("Ip")] <= 15.0 and obs[spec.index("q_min")] > 0.5
     assert np.all(obs[slice(*spec.profiles["T_e"])] > 0)
+    iota = obs[slice(*spec.profiles["iota"])]
+    assert np.all((iota >= 0) & (iota <= 1.0))          # bounded even where q diverges
+
+
+def test_legacy_q_profile_layout_is_the_reciprocal():
+    a, b = make_sim({"name": "torax"}), make_sim({"name": "torax", "q_profile": "q"})
+    oa, ob = a.reset(np.random.default_rng(0)), b.reset(np.random.default_rng(0))
+    assert set(b.obs_spec.profiles) == {"T_e", "T_i", "n_e", "q"}
+    sa, sb = slice(*a.obs_spec.profiles["iota"]), slice(*b.obs_spec.profiles["q"])
+    assert np.array_equal(np.delete(oa, np.r_[sa]), np.delete(ob, np.r_[sb]))      # everything else identical
+    assert np.allclose(oa[sa], 1.0 / ob[sb], rtol=0.05)   # cell means of 1/q vs 1/(cell mean of q): equal to first order
 
 
 def test_restore_and_replay_is_bitwise_exact(sim):

@@ -139,6 +139,30 @@ Key architecture reversals:
 
 ---
 
+## 8b. TORAX v1 results are superseded — re-run needed (2 Dec 2026)
+
+**Do not use `results/torax_main/` from 1 Dec.** Cause and fix are in `docs/decisions.md` D-06b: q on the
+inner grid cells diverges in current holes (up to 4.9e6 in a regenerated sample), so one branch carried
+99.9 % of the squared effect in the `single` category and every model showed REE = 1. The "FNO explodes on
+interventions" reading in 8.2 rests on those numbers and should not be quoted. Reactor results are unaffected.
+
+What changed in the code: the TORAX observation is now iota = 1/q on the grid (`sim.q_profile: iota`),
+profile cells pinned by a boundary condition get a scale floor (`train.profile_std_floor: 0.05`), datasets
+are renamed `torax_v2`, and the planning task tracks `iota` instead of `q`. Checked locally on macOS/arm64:
+`tests/test_torax.py` 6/6 with TORAX 2.0.0, the other tests 84 passed. Not yet run: TORAX training,
+planning or any Slurm job with the new observation.
+
+To do on the clusters (nothing from v1 is reused; new paths are created automatically):
+1. Cancel the queued/running v1 TORAX jobs: `torax/main` `plan` (`3691959`) and `search` (`24842253`),
+   `sweeps/torax_data_size` (`3695031`, `3695033`, `3695034`), `sweeps/torax_planner_budget` (`3709037`).
+2. Pilot first (catches anything the local check could not): the usual `configs/torax/pilot.yaml` pipeline.
+3. Delta: `slurm/submit.sh delta configs/torax/main.yaml gen tasks oracle`
+4. DeltaAI: `slurm/submit.sh deltaai configs/torax/main.yaml train eval plan`
+5. Delta: `slurm/submit.sh delta configs/torax/main.yaml search analyze`
+6. After `analyze`, check `effect_top1pct_share` per category in `results/manifest.json`; values near 1
+   would mean a few branches still decide the numbers.
+7. Resubmit the two TORAX sweeps.
+
 ## 9. Live Slurm Job Tracker (Last updated: 2026-12-01 15:05 CST)
 
 | Domain | Stage | Cluster | Job ID | Units / Tasks | Status |

@@ -2,7 +2,7 @@
 base: main.yaml
 name: torax_pilot
 smoke: true
-data: {name: torax_pilot_v1, n_traj: 350}
+data: {name: torax_pilot_v2, n_traj: 350}
 only_models: [persistence, linear, pe_mlp, transformer, fno]
 train: {seeds: [0, 1]}
 plan: {n_tasks: 10, n_calib_tasks: 25, mpc: {n_tasks: 4}}

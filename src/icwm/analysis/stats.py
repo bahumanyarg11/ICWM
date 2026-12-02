@@ -90,6 +90,13 @@ def _magnitude_bins(mags: np.ndarray) -> list[tuple[str, np.ndarray]]:
     return out
 
 
+def tail_share(energy: np.ndarray, frac: float = 0.01) -> float:
+    """Fraction of ``energy.sum()`` held by the largest ``frac`` of the entries (at least one)."""
+    e = np.sort(np.asarray(energy, dtype=np.float64))[::-1]
+    tot = e.sum()
+    return float(e[:max(1, int(np.ceil(frac * len(e))))].sum() / tot) if tot > 0 else 0.0
+
+
 def cf_stats(cf: dict, n_boot: int, dt: float) -> dict:
     """Headline forecast / counterfactual numbers per model with bootstrap CIs."""
     res = {}
@@ -122,6 +129,9 @@ def cf_stats(cf: dict, n_boot: int, dt: float) -> dict:
             c["sign"] = bootstrap(lambda sign, sign_n: sign / max(sign_n, 1.0),
                                   {"sign": s["sign"].sum(-1), "sign_n": s["sign_n"].sum(-1)}, n_boot)
             c["effect_size"] = float(_ratio(s["n2"].sum(), s["cnt"].sum()))
+            # share of the true-effect energy carried by the largest 1 % of branches (model-independent):
+            # near 1 means a handful of branches decide every ratio-of-sums number in this category
+            c["effect_top1pct_share"] = tail_share((rec["n_eff"][0][sums["masks"][name]] ** 2).sum(-1))
             c["cf_growth"] = growth_rate(np.asarray(c["cf_h"]["value"]), 1.0)
             c["n_branches"] = int(sums["masks"][name].sum())
             r[name] = c

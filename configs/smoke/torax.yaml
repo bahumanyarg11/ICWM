@@ -3,7 +3,7 @@ base: ../torax/main.yaml
 name: smoke_torax
 smoke: true
 data:
-  name: smoke_torax_v1
+  name: smoke_torax_v2
   n_traj: 32
   traj_len: 30
   shard_size: 8

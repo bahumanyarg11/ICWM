@@ -39,6 +39,32 @@ end stops at 3 and 15 MA) makes every action in the box executable as given, so 
 between what a model is told and what the simulator does. The same design is used for the reactor rods
 (speed command, position is state).
 
+**D-06b. The TORAX observation carries the rotational transform iota = 1/q on the grid, not q (2 Dec 2026).**
+The first full dataset (`torax_v1`) observed q on the 25 cells. When the core current density collapses (a
+current hole) q on the inner cells diverges: in a regenerated sample of 146 test trajectories q reached
+4.9e6 on cell 2, and 0.7 % of all states had a cell above q = 20. These are ordinary programmes, not solver
+failures, and every value is finite, so nothing was dropped. Because all metrics are sums of squares in
+units of the training standard deviation, one such branch decided the result: in the `single` category a
+single branch carried 99.9 % of the true-effect energy (effect RMS 495 against a per-branch median of
+0.013), which is why the first TORAX tables showed REE = 1 and identical CF errors for every model. With
+iota the same sample gives an effect RMS of 0.05 with 4 % in the largest branch; out-of-range sequences go
+from 79 % in one branch to 6 %. iota is the quantity the flux equation actually evolves and it goes
+smoothly to zero where q diverges. The scalars `q95` and `q_min` are bounded and stay as they are (the
+planning constraint on `q_min` is unchanged). `sim.q_profile: q` restores the old layout for reading v1.
+
+A second, smaller cause is handled in the normaliser: cells pinned by a boundary condition (the pedestal-top
+temperature is exactly 1 keV in 99.9 % of states, standard deviation 0.014 keV) turned rare small
+excursions into 40 "standard deviations". `train.profile_std_floor: 0.05` floors the scale of each profile
+cell at 5 % of its profile's RMS scale. It is set only in the TORAX configs, so reactor model keys and
+results are unchanged.
+
+Consequences: datasets are renamed `torax_v2` (and `*_pilot_v2`, `*_trimmed_v2`, `smoke_torax_v2`), so
+data, models, tasks and evaluations are regenerated under new paths and nothing from v1 is reused by
+accident. The planning task tracks the iota profile with scale 0.015 (the same tolerance relative to the
+profile's spread as 0.2 was for q). The analysis now records `effect_top1pct_share` per category in the
+manifest so that a category decided by a handful of branches is visible. All TORAX numbers pushed on
+1 Dec 2026 (`results/torax_main/`) are superseded; the reactor numbers are not affected.
+
 **D-07. Reactor model.** Six-group point kinetics, iodine/xenon, one fuel and one coolant node, rod bank with
 S-shaped integral worth, coolant flow and inlet temperature with first-order lags; parameters are typical
 lumped PWR values (3000 MWth, beta = 650 pcm, Lambda = 20 microseconds, Doppler -2.5 pcm/K, moderator

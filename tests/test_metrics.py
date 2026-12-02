@@ -116,3 +116,26 @@ def test_magnitude_bins_groups_clipped_values():
     assert sum(int(sel.sum()) for _, sel in bins) == len(mags)
     centers = [float(lab) for lab, _ in bins]
     assert centers == sorted(centers)
+
+
+def test_tail_share_flags_a_dominating_branch():
+    from icwm.analysis.stats import tail_share
+    e = np.ones(1000)
+    assert abs(tail_share(e) - 0.01) < 1e-12
+    e[3] = 1e9                      # one diverging branch
+    assert tail_share(e) > 0.999
+    assert tail_share(np.zeros(5)) == 0.0
+
+
+def test_profile_std_floor_only_touches_pinned_profile_cells():
+    from icwm.data.dataset import Normalizer, Split
+    rng = np.random.default_rng(0)
+    obs = rng.normal(size=(40, 11, 6)) * np.array([2.0, 1.0, 1e-4, 1.0, 1e-4, 3.0])   # cells 0-2 are a profile
+    z = np.zeros(0)
+    sp = Split("train", np.arange(40), np.zeros(40), obs, np.zeros((40, 10, 1)), z, z, z, z, z, z,
+               np.zeros((0, 1, 1)), np.zeros((0, 1, 6)))
+    meta = {"sim": {"act_low": [-1.0], "act_high": [1.0], "obs_spec": {"profiles": {"p": [0, 3]}}}}
+    plain, floored = Normalizer.fit(sp, meta), Normalizer.fit(sp, meta, 0.05)
+    assert np.allclose(plain.obs_std[[0, 1, 3, 4, 5]], floored.obs_std[[0, 1, 3, 4, 5]])   # scalars and live cells untouched
+    rms = np.sqrt(np.mean(plain.obs_std[:3] ** 2))
+    assert np.isclose(floored.obs_std[2], 0.05 * rms) and floored.obs_std[2] > 100 * plain.obs_std[2]

@@ -8,9 +8,10 @@ sim:
   transport: qlknn
   solver: newton_raphson   # 'linear' is ~10x faster but unchecked and visibly different (docs/decisions.md D-04)
   n_rho: 25
+  q_profile: iota          # observe 1/q on the grid: q itself diverges in current holes (docs/decisions.md D-06b)
 
 data:
-  name: torax_v1
+  name: torax_v2           # v1 observed q on the grid; its intervention metrics were dominated by diverging q
   seed: 20261128
   n_traj: 5000
   traj_len: 60
@@ -56,6 +57,7 @@ train:
   compile: false
   use_branches: false
   max_train_traj: null
+  profile_std_floor: 0.05  # scale floor for profile cells pinned by a boundary condition (D-06b)
   device: auto
 
 models:
@@ -91,7 +93,7 @@ plan:
     init_margin: 0.5
     track:
       - {group: T_e, scale: 0.5, target: {source: reachable, dist: mixed}}
-      - {group: q,   scale: 0.2, target: {source: reachable, dist: mixed}}
+      - {group: iota, scale: 0.015, target: {source: reachable, dist: mixed}}   # same tolerance relative to spread as q at 0.2
     action_smooth: 0.02
     penalty: 100.0
     constraints:

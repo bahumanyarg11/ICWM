@@ -80,7 +80,7 @@ def train_model(cfg: dict, mname: str, seed: int) -> Path:
     train = ds.splits["train"]
     if tcfg.get("max_train_traj"):
         train = train.subset(int(tcfg["max_train_traj"]))
-    norm = Normalizer.fit(train, ds.meta)                       # training split only
+    norm = Normalizer.fit(train, ds.meta, float(tcfg.get("profile_std_floor", 0.0)))   # training split only
     K, L = int(tcfg["context"]), int(tcfg["window"])
     pools = [(train.obs, train.act)]
     n_branch_seq = 0

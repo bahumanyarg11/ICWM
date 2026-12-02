@@ -24,9 +24,15 @@ transport), 25 radial cells.  Actions per control interval (default 1 s):
     pellet   pellet particle source [1e21 /s]
     ne_ped   pedestal-top density target [Greenwald fraction] (ramped over the interval)
 
-Observation: T_e, T_i [keV], n_e [1e20 m^-3], q on the cell grid, then scalars
+Observation: T_e, T_i [keV], n_e [1e20 m^-3] and the rotational transform iota = 1/q on the
+cell grid, then scalars
 (Ip [MA], W_thermal [MJ], beta_N, li3, q95, q_min, line-averaged Greenwald fraction,
 previous ne_ped command).
+
+The profile carries iota, not q (docs/decisions.md D-06b): when the core current density
+collapses (a current hole), q on the inner cells diverges -- values above 1e6 occur in ordinary
+programmes -- while iota goes smoothly to zero.  ``q_profile: q`` restores the old layout so
+that datasets generated before this change (``torax_v1``) can still be read.
 """
 from __future__ import annotations
 
@@ -48,7 +54,7 @@ _ACT = [("dIp",      -0.5,   0.5,   -0.25,    0.30,    0.0,   None),
         ("ne_ped",    0.2,   0.9,    0.30,    0.75,   0.3,    0.03)]
 IP_LIMITS = (3.0, 15.0)            # hard range of the plasma current [MA]
 IP_BAND = {"train": (4.0, 13.0), "ood": (3.0, 15.0)}
-PROFILES = ("T_e", "T_i", "n_e", "q")
+PROFILES = ("T_e", "T_i", "n_e", "iota")
 SCALARS = ("Ip", "W_th", "beta_N", "li3", "q95", "q_min", "f_GW", "ne_ped_cmd")
 STEP_BUDGET_EXCEEDED = 100
 
@@ -105,7 +111,7 @@ class ToraxSim(Simulator):
 
     def __init__(self, dt: float = 1.0, transport: str = "qlknn", solver: str = "newton_raphson", n_rho: int = 25,
                  max_steps_per_interval: int = 50, min_dt: float = 1e-3, init: dict | None = None,
-                 programme: dict | None = None):
+                 programme: dict | None = None, q_profile: str = "iota"):
         try:
             import jax
             import torax
@@ -118,6 +124,9 @@ class ToraxSim(Simulator):
         if cache:
             jax.config.update("jax_compilation_cache_dir", cache)
         self._jax, self._torax, self._tx = jax, torax, tx
+        if q_profile not in ("iota", "q"):
+            raise ValueError(f"sim.q_profile must be 'iota' or 'q' (got {q_profile!r})")
+        self.q_profile = q_profile
         self.dt = float(dt)
         self.n_rho = int(n_rho)
         self.max_steps = int(max_steps_per_interval)
@@ -133,7 +142,7 @@ class ToraxSim(Simulator):
         self._default = np.array([a[5] for a in _ACT])
         self._max_step = np.array([a[6] or 0.0 for a in _ACT])
         names, profiles = [], {}
-        for p in PROFILES:
+        for p in PROFILES[:3] + (q_profile,):
             profiles[p] = (len(names), len(names) + n_rho)
             names += [f"{p}_{i}" for i in range(n_rho)]
         scalars = {s: len(names) + k for k, s in enumerate(SCALARS)}
@@ -237,7 +246,13 @@ class ToraxSim(Simulator):
         f = lambda x: np.asarray(x, dtype=np.float64)  # noqa: E731
         cp, pp = s.sim_state.core_profiles, s.post
         q_face = f(cp.poloidal_flux.q_face)
-        prof = [f(cp.kinetic.T_e.value), f(cp.kinetic.T_i.value), f(cp.kinetic.n_e.value) / 1e20, 0.5 * (q_face[:-1] + q_face[1:])]
+        if self.q_profile == "iota":       # bounded where q diverges; cell value = mean of the two face values
+            with np.errstate(divide="ignore"):
+                io = 1.0 / q_face
+            qprof = 0.5 * (io[:-1] + io[1:])
+        else:
+            qprof = 0.5 * (q_face[:-1] + q_face[1:])
+        prof = [f(cp.kinetic.T_e.value), f(cp.kinetic.T_i.value), f(cp.kinetic.n_e.value) / 1e20, qprof]
         scal = [f(cp.poloidal_flux.I_p_profile_face[-1]) / 1e6, f(pp.W_thermal_total) / 1e6, f(pp.beta_N), f(pp.li3),
                 f(pp.q95), f(pp.q_min), f(pp.f_GW_n_e_line_avg), s.ne_ped]
         return np.concatenate(prof + [np.array(scal, dtype=np.float64)])
