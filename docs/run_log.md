@@ -190,7 +190,7 @@ To do on the clusters (nothing from v1 is reused; new paths are created automati
 
 ---
 
-## 10. Live Slurm Job Tracker (Last updated: 2026-12-02 20:20 CST)
+## 10. Live Slurm Job Tracker (Last updated: 2026-12-02 20:36 CST)
 
 **Compute used so far:** ~70 GH200 GPU-h total (`2,031` GH200 GPU-h remaining on `bgeh-dtai-gh`). **All Reactor CPU stages are 100% complete.**
 
@@ -198,14 +198,14 @@ To do on the clusters (nothing from v1 is reused; new paths are created automati
 |---|---|---|---|---|---|
 | `reactor/main` | ALL 8 STAGES (`gen`..`search`) | Delta + DeltaAI | `3691891` (`plan`) | 100% (`plan 40/40`, `search 40/40`) | **DONE** |
 | `sweeps/reactor_calibration` | ALL STAGES (`plan 105/105`) | DeltaAI (`ghx4`) | `3695029` | 105 / 105 | **DONE** |
-| `sweeps/reactor_horizon` | `tasks` / `oracle` → `plan` | Delta DONE; DeltaAI | `3695030` (`plan`) | 31+/60 (5 running, 4 left) | **RUNNING** |
+| `sweeps/reactor_horizon` | `tasks` / `oracle` → `plan` | Delta DONE; DeltaAI | `3695030` (`plan`) | 9/16 tasks DONE, 5 running, 2 pending | **RUNNING** |
 | `sweeps/reactor_cf_training` | `train` / `eval` → `plan` | DeltaAI (`ghx4`) | `3695025` (`plan`) | 45/45 eval; `plan` queued | **PENDING** (Priority) |
 | `sweeps/reactor_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695026` DONE; `027`+`028` | `train 60/60` DONE | **PENDING** (Priority) |
 | `sweeps/reactor_partial_obs` | `gen`/`tasks`/`oracle` → `train`/`eval`/`plan` | Delta DONE; DeltaAI | `3709029` → `032` + `3715913` | `oracle 50/50` DONE; GPU queued | **PENDING** |
 | `sweeps/reactor_planner_budget` | `plan` | DeltaAI (`ghx4`) | `3709036` | 75 / 16 | **PENDING** (Priority) |
 | `sweeps/reactor_model_size` | `train` → `eval` → `plan` | DeltaAI (`ghx4`) | `3709038` → `039` → `040` | 39 / 39 / 45 | **PENDING** (Priority) |
-| `torax/pilot` (**`torax_v2`**) | `gen` → `tasks` → `oracle` | Delta (`cpu`) | `24882034` → `24882056` → `24882065` | 14/14 running → 1 → 1 | **RUNNING** |
-| `torax/main` (**`torax_v2`**) | `gen` → `tasks` → `oracle` | Delta (`cpu`) | `24882066` → `24882091` → `24882093` | 25/25 running → 1 → 4 | **RUNNING** |
+| `torax/pilot` (**`torax_v2`**) | `gen` → `tasks` → `oracle` | Delta (`cpu`) | `24882034` DONE; `24882056` → `24882065` | `gen 14/14` DONE; `tasks` running (5m) | **RUNNING** |
+| `torax/main` (**`torax_v2`**) | `gen` → `tasks` → `oracle` | Delta (`cpu`) | `24882066` → `24882091` → `24882093` | `gen 129/200` shards written (10m) | **RUNNING** |
 | `sweeps/torax_data_size` (**`v2`**) | `train`/`eval`/`plan` | DeltaAI (`ghx4`) | *cancelled v1 `3695033`–`34`* | Resubmit after `torax_v2` `gen` | **WAITING ON `v2`** |
 | `sweeps/torax_planner_budget` (**`v2`**) | `plan` | DeltaAI (`ghx4`) | *cancelled v1 `3709037`* | Resubmit after `torax_v2` `train`+`oracle` | **WAITING ON `v2`** |
 
