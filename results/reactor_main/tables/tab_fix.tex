@@ -1,0 +1,23 @@
+\begin{table}[t]
+\centering\small
+\caption{Planner variants pooled over learned models, reactor\_main. Recovered: fraction of the regret of the unconstrained planner that the variant removes. Coverage: fraction of plans whose true trajectory stays inside the conformal tube. Cert.: fraction of plans whose true objective is below the pessimistic bound.}
+\label{tab:fix:reactor_main}
+\begin{tabular}{lrrrrrrr}
+\toprule
+Planner & Regret & Norm. & Recovered & Viol. & Gap & Coverage & Cert. \\
+\midrule
+Training action box & 2.4 {\scriptsize[1.29, 3.8]} & 0.00047 {\scriptsize[0.00022, 0.0009]} & 0.39 {\scriptsize[0.26, 0.56]} & 0.091 {\scriptsize[0.054, 0.14]} & 2.05 {\scriptsize[0.928, 3.47]} & -- & -- \\
+Conformal tube, fixed width & 176 {\scriptsize[130, 227]} & 0.034 {\scriptsize[0.021, 0.06]} & -44 {\scriptsize[-56, -35]} & 0.31 {\scriptsize[0.23, 0.4]} & 15.1 {\scriptsize[1.19, 32.2]} & 0.99 {\scriptsize[0.98, 1]} & 1 {\scriptsize[1, 1]} \\
+Planner-in-the-loop tube (fixed) & 67.3 {\scriptsize[47, 91.6]} & 0.013 {\scriptsize[0.0079, 0.023]} & -14 {\scriptsize[-19, -10]} & 0.2 {\scriptsize[0.13, 0.26]} & 1.44 {\scriptsize[-2.45, 5.32]} & 0.98 {\scriptsize[0.96, 0.99]} & 1 {\scriptsize[1, 1]} \\
+Conformal tube, disagreement-scaled & 78 {\scriptsize[37.8, 129]} & 0.015 {\scriptsize[0.0068, 0.03]} & -19 {\scriptsize[-26, -11]} & 0.27 {\scriptsize[0.18, 0.36]} & 17.8 {\scriptsize[4.48, 34.6]} & 0.99 {\scriptsize[0.98, 1]} & 1 {\scriptsize[1, 1]} \\
+Planner-in-the-loop tube (disagreement) & 25.6 {\scriptsize[15.3, 37.6]} & 0.005 {\scriptsize[0.0027, 0.0093]} & -5.5 {\scriptsize[-6.8, -4.1]} & 0.16 {\scriptsize[0.12, 0.22]} & 2.28 {\scriptsize[0.443, 4.79]} & 0.96 {\scriptsize[0.94, 0.97]} & 1 {\scriptsize[1, 1]} \\
+Weighted conformal tube & 44.1 {\scriptsize[24, 68.9]} & 0.0086 {\scriptsize[0.0043, 0.016]} & -10 {\scriptsize[-13, -6.8]} & 0.22 {\scriptsize[0.15, 0.3]} & 7.57 {\scriptsize[1.8, 15.2]} & 0.98 {\scriptsize[0.97, 0.99]} & 1 {\scriptsize[1, 1]} \\
+Conformal tube, distance-scaled & 50 {\scriptsize[40.5, 60.9]} & 0.0098 {\scriptsize[0.0063, 0.017]} & -12 {\scriptsize[-15, -9.5]} & 0.2 {\scriptsize[0.15, 0.26]} & 1.25 {\scriptsize[0.486, 2.37]} & 1 {\scriptsize[0.99, 1]} & 1 {\scriptsize[1, 1]} \\
+Ensemble mean & 3.88 {\scriptsize[2.8, 5.19]} & 0.00076 {\scriptsize[0.00045, 0.0013]} & 0.015 {\scriptsize[0.0022, 0.032]} & 0.24 {\scriptsize[0.2, 0.28]} & 2 {\scriptsize[1, 3.25]} & -- & -- \\
+Disagreement penalty (MOPO) & 3.93 {\scriptsize[2.84, 5.27]} & 0.00077 {\scriptsize[0.00046, 0.0013]} & 0.00033 {\scriptsize[-0.0024, 0.0034]} & 0.24 {\scriptsize[0.2, 0.28]} & 2.04 {\scriptsize[1.02, 3.3]} & -- & -- \\
+Disagreement cut-off (MOReL) & 3.91 {\scriptsize[2.82, 5.24]} & 0.00077 {\scriptsize[0.00046, 0.0013]} & 0.0048 {\scriptsize[-0.0084, 0.021]} & 0.24 {\scriptsize[0.2, 0.29]} & 1.91 {\scriptsize[0.943, 3.14]} & -- & -- \\
+No pessimism & 3.93 {\scriptsize[2.85, 5.26]} & 0.00077 {\scriptsize[0.00046, 0.0013]} & 0 {\scriptsize[0, 0]} & 0.24 {\scriptsize[0.2, 0.28]} & 2.04 {\scriptsize[1.03, 3.3]} & -- & -- \\
+Programme shooting & 64.6 {\scriptsize[58.1, 71.2]} & 0.013 {\scriptsize[0.0089, 0.02]} & -15 {\scriptsize[-21, -12]} & 0.73 {\scriptsize[0.7, 0.76]} & 3.05 {\scriptsize[1.27, 5.25]} & -- & -- \\
+\bottomrule
+\end{tabular}
+\end{table}

@@ -371,13 +371,45 @@ def write_figures(res: dict, raw: dict, out: Path, name: str, smoke: bool) -> No
 # -----------------------------------------------------------------------------------------------
 # Experiments and sweeps
 # -----------------------------------------------------------------------------------------------
-def analyze_experiment(cfg: dict, n_boot: int, allow_partial: bool, light: bool = False):
-    cf = load_cf(cfg, allow_partial)
+def _cf_cache_key(cfg: dict, model: str, n_boot: int, allow_partial: bool) -> tuple:
+    dirs = tuple(str(paths.eval_dir(cfg, model, s)) for s in cfg["train"]["seeds"])
+    return (model, dirs, n_boot, allow_partial)
+
+
+def analyze_experiment(cfg: dict, n_boot: int, allow_partial: bool, light: bool = False,
+                       cf_cache: dict | None = None):
+    meta = read_json(paths.data_dir(cfg) / "meta.json")
+    dt = meta["sim"]["dt"]
+    if light and cf_cache is not None:
+        cf_res, missing = {}, []
+        for m in cfg["models"]:
+            k = _cf_cache_key(cfg, m, n_boot, allow_partial)
+            if k in cf_cache:
+                if cf_cache[k] is not None:
+                    cf_res[m] = cf_cache[k]
+            else:
+                missing.append(m)
+        if missing:
+            sub_cfg = {**cfg, "models": {m: cfg["models"][m] for m in missing}}
+            sub_cf = load_cf(sub_cfg, allow_partial)
+            sub_stats = S.cf_stats(sub_cf, n_boot, dt) if sub_cf else {}
+            for m in missing:
+                k = _cf_cache_key(cfg, m, n_boot, allow_partial)
+                cf_cache[k] = sub_stats.get(m)
+                if m in sub_stats:
+                    cf_res[m] = sub_stats[m]
+        cf = {}
+        cf_out = {m: cf_res[m] for m in cfg["models"] if m in cf_res}
+    else:
+        cf = load_cf(cfg, allow_partial)
+        cf_out = S.cf_stats(cf, n_boot, dt) if cf else {}
+        if cf_cache is not None:
+            for m in cfg["models"]:
+                cf_cache[_cf_cache_key(cfg, m, n_boot, allow_partial)] = cf_out.get(m)
     plan = load_plan(cfg, allow_partial) if "plan" in (cfg.get("stages") or ["plan"]) else {}
     search = {} if light else (load_search(cfg, allow_partial) if "search" in (cfg.get("stages") or ["search"]) else {})
-    meta = read_json(paths.data_dir(cfg) / "meta.json")
     res = {"config_hash": config_hash(cfg), "data": {"name": cfg["data"]["name"], "n_traj": cfg["data"]["n_traj"]},
-           "cf": S.cf_stats(cf, n_boot, meta["sim"]["dt"]) if cf else {}}
+           "cf": cf_out}
     tol = float(cfg.get("plan", {}).get("task", {}).get("viol_tol", 0.1))
     if plan and plan.get("models"):
         res["plan"] = S.plan_stats(plan, n_boot, tol)
@@ -446,11 +478,12 @@ def analyze(config_paths: list[str], out: str | None = None, overrides: list[str
     manifest: dict = {"smoke": smoke, "provenance": provenance(), "n_boot": n_boot, "experiments": {}, "sweeps": {}}
     if smoke:
         manifest["WARNING"] = "Smoke-test output: numbers are plumbing checks, not results. Do not cite."
+    cf_cache: dict = {}
     for path, cfgs in groups:
         is_sweep = "variants" in load_raw(path)
         if not is_sweep:
             cfg = cfgs[0]
-            res, raw = analyze_experiment(cfg, n_boot, allow_partial)
+            res, raw = analyze_experiment(cfg, n_boot, allow_partial, cf_cache=cf_cache)
             write_tables(res, out_dir / cfg["name"], cfg["name"], smoke)
             write_figures(res, raw, out_dir / cfg["name"], cfg["name"], smoke)
             manifest["experiments"][cfg["name"]] = S._j(res)
@@ -458,7 +491,7 @@ def analyze(config_paths: list[str], out: str | None = None, overrides: list[str
             done = []
             for cfg in cfgs:
                 try:
-                    res, _ = analyze_experiment(cfg, n_boot, allow_partial, light=True)
+                    res, _ = analyze_experiment(cfg, n_boot, allow_partial, light=True, cf_cache=cf_cache)
                 except Exception as e:  # a missing variant must not hide the others
                     if not allow_partial:
                         raise

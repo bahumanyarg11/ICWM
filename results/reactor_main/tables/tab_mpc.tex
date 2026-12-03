@@ -1,0 +1,35 @@
+\begin{table}[t]
+\centering\small
+\caption{Closed-loop (receding-horizon) control with re-planning from the true state, reactor\_main.}
+\label{tab:mpc:reactor_main}
+\begin{tabular}{llrrr}
+\toprule
+Model & Planner & $J$ & Viol. & Tasks \\
+\midrule
+Linear (DMDc) & Conformal trust horizon & 11.8 {\scriptsize[8.31, 16.5]} & 0.38 {\scriptsize[0.27, 0.49]} & 50 \\
+Linear (DMDc) & Planner-in-the-loop tube (disagreement) & 129 {\scriptsize[99.8, 161]} & 0.44 {\scriptsize[0.31, 0.57]} & 50 \\
+Linear (DMDc) & No pessimism & 11.8 {\scriptsize[8.31, 16.5]} & 0.38 {\scriptsize[0.27, 0.49]} & 50 \\
+MLP (multi-step) & Conformal trust horizon & 6.57e+03 {\scriptsize[4.04e+03, 9.57e+03]} & 0.9 {\scriptsize[0.82, 0.97]} & 50 \\
+MLP (multi-step) & Planner-in-the-loop tube (disagreement) & 9.35 {\scriptsize[6.81, 12.3]} & 0.22 {\scriptsize[0.14, 0.32]} & 50 \\
+MLP (multi-step) & No pessimism & 8.04 {\scriptsize[5.61, 11.2]} & 0.44 {\scriptsize[0.32, 0.56]} & 50 \\
+Deep Koopman & Conformal trust horizon & 1.82e+03 {\scriptsize[677, 3.52e+03]} & 0.84 {\scriptsize[0.74, 0.93]} & 50 \\
+Deep Koopman & Planner-in-the-loop tube (disagreement) & 12.7 {\scriptsize[9.31, 17.3]} & 0.22 {\scriptsize[0.14, 0.31]} & 50 \\
+Deep Koopman & No pessimism & 8.1 {\scriptsize[5.74, 11.1]} & 0.41 {\scriptsize[0.3, 0.53]} & 50 \\
+Prob. ensemble MLP & Conformal trust horizon & 3.58e+03 {\scriptsize[2.15e+03, 5.38e+03]} & 0.86 {\scriptsize[0.76, 0.95]} & 50 \\
+Prob. ensemble MLP & Planner-in-the-loop tube (disagreement) & 9.23 {\scriptsize[6.76, 12.3]} & 0.21 {\scriptsize[0.12, 0.32]} & 50 \\
+Prob. ensemble MLP & No pessimism & 8.15 {\scriptsize[5.44, 11.8]} & 0.4 {\scriptsize[0.29, 0.52]} & 50 \\
+Prob. ensemble GRU & Conformal trust horizon & 5.74e+03 {\scriptsize[3.42e+03, 8.14e+03]} & 0.85 {\scriptsize[0.76, 0.93]} & 50 \\
+Prob. ensemble GRU & Planner-in-the-loop tube (disagreement) & 9.96 {\scriptsize[7.27, 13.4]} & 0.25 {\scriptsize[0.16, 0.35]} & 50 \\
+Prob. ensemble GRU & No pessimism & 7.51 {\scriptsize[5.4, 9.84]} & 0.42 {\scriptsize[0.31, 0.54]} & 50 \\
+RSSM (Dreamer) & Conformal trust horizon & 2.15e+03 {\scriptsize[854, 3.57e+03]} & 0.88 {\scriptsize[0.79, 0.96]} & 50 \\
+RSSM (Dreamer) & Planner-in-the-loop tube (disagreement) & 13.6 {\scriptsize[9.87, 18]} & 0.28 {\scriptsize[0.19, 0.38]} & 50 \\
+RSSM (Dreamer) & No pessimism & 8.68 {\scriptsize[5.79, 12.5]} & 0.4 {\scriptsize[0.28, 0.52]} & 50 \\
+Transformer & Conformal trust horizon & 5.32e+03 {\scriptsize[3.18e+03, 7.89e+03]} & 0.9 {\scriptsize[0.82, 0.97]} & 50 \\
+Transformer & Planner-in-the-loop tube (disagreement) & 8.99 {\scriptsize[6.43, 12.4]} & 0.31 {\scriptsize[0.21, 0.42]} & 50 \\
+Transformer & No pessimism & 8.27 {\scriptsize[5.56, 11.8]} & 0.41 {\scriptsize[0.29, 0.54]} & 50 \\
+Neural operator (time) & Conformal trust horizon & 3.44e+03 {\scriptsize[1.73e+03, 5.51e+03]} & 0.97 {\scriptsize[0.93, 1]} & 50 \\
+Neural operator (time) & Planner-in-the-loop tube (disagreement) & 155 {\scriptsize[96.3, 235]} & 0.94 {\scriptsize[0.86, 0.98]} & 50 \\
+Neural operator (time) & No pessimism & 40 {\scriptsize[25.3, 57]} & 0.82 {\scriptsize[0.71, 0.92]} & 50 \\
+\bottomrule
+\end{tabular}
+\end{table}

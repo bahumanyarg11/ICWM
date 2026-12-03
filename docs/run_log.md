@@ -132,7 +132,7 @@ Key architecture reversals:
 
 ### 8.3 Worst-Case Adversarial Search Inside the Training Box (`tab_search.tex`)
 - **Reactor (`40/40` complete, 512 rollouts/state, strictly inside training box):** Guided search finds errors **22×–139× larger** than random testing max (`PE-GRU`: typical `0.00127` → guided `0.380` [`69.6×`]; `Transformer`: `0.00212` → `0.412` [`74.4×`]; `MLP (multi-step)`: `0.00222` → `0.409` [`71.4×`]; `PE-MLP`: `0.00284` → `1.25` [`139×`]).
-- **TORAX (partial `6/15` complete, 128 rollouts/state):** `PE-MLP`: typical `0.138` → guided `20.9` (`36.3×` random max); `Transformer`: `0.0642` → `7.67` (`55.6×` random max).
+- **TORAX:** v1 search numbers are superseded by `torax_v2` (see Section 8b below).
 
 ### 8.4 Counterfactual-Branch Training Sweep (`sweeps/tables/tab_sweep_reactor_cf_training.tex`)
 - Adding counterfactual training branches (`with_branches`) reduces forecast variance (`Transformer`: `0.0206 -> 0.00264`, `PE-MLP`: `0.0689 -> 0.0147`), but leaves out-of-range counterfactual error (`CF out of range`) largely unchanged (`MLP`: `0.0142 -> 0.0141`, `Transformer`: `0.0652 -> 0.0606`, `TNO`: `0.0273 -> 0.0277`).
@@ -155,6 +155,7 @@ planning or any Slurm job with the new observation.
 To do on the clusters (nothing from v1 is reused; new paths are created automatically):
 1. Cancel the queued/running v1 TORAX jobs: `torax/main` `plan` (`3691959`) and `search` (`24842253`),
    `sweeps/torax_data_size` (`3695031`, `3695033`, `3695034`), `sweeps/torax_planner_budget` (`3709037`).
+   *(Done 2026-12-02 20:19 CST: cancelled pending `3691959`, `3695033`, `3695034`, `3709037`; `24842253` and `3695031` had already finished and are ignored under `torax_v2`.)*
 2. Pilot first (catches anything the local check could not): the usual `configs/torax/pilot.yaml` pipeline.
 3. Delta: `slurm/submit.sh delta configs/torax/main.yaml gen tasks oracle`
 4. DeltaAI: `slurm/submit.sh deltaai configs/torax/main.yaml train eval plan`
@@ -163,32 +164,49 @@ To do on the clusters (nothing from v1 is reused; new paths are created automati
    would mean a few branches still decide the numbers.
 7. Resubmit the two TORAX sweeps.
 
-## 9. Live Slurm Job Tracker (Last updated: 2026-12-01 15:05 CST)
+---
+
+## 9. Full `reactor/main` Planning, Conformal Fix, MPC & Completed Sweeps (2026-12-02)
+
+`reactor/main` is now **100% complete across all 8 stages** (`plan 40/40`, `search 40/40`, 250 test tasks, 5 seeds), along with `sweeps/reactor_calibration` (`105/105`). Added per-model `cf_cache` to `src/icwm/analysis/report.py` to avoid reloading shared `eval/` files across multi-variant sweeps (`icwm analyze` finished in `10m 45s`, `smoke: false`, `n_boot: 2000`).
+
+### 9.1 Control Rank Reversal & Unconstrained Planning (`reactor_main` `tab_rank.tex`, `tab_planning.tex`)
+- **Forecast vs. Planning Regret:** Kendall $\tau = \mathbf{0.29}$ `[0.14, 0.64]` (Spearman $\rho = 0.38$); **Forecast vs. Gap / Violations:** $\tau = \mathbf{0.43}$; **OOD REE vs. Planning Regret:** $\tau = \mathbf{0.071}$.
+- **Unconstrained safety violations (`none`):** Oracle achieves **`0.00`** violations, while every learned model violates constraints on **`18%–45%`** of tasks (`PE-GRU` 18%, `Transformer` 18%, `PE-MLP` 19%, `RSSM` 19%, `Koopman` 20%, `MLP` 22%, `TNO` 33%, `Linear` 45%).
+
+### 9.2 Fixing the Planner (`tab_fix.tex`, `tab_fix_per_model.tex`, `tab_coverage.tex`, `tab_mpc.tex`)
+- **Standard offline-RL pessimism (`ens_mean`, `MOPO`, `MOReL`):** Negligible effect — pooled violations stay at **`24%`** (`Recovered = 0.03%–1.5%`).
+- **Training action box (`box`):** Recovers **71%–75% of regret** on all 6 accurate neural models (`2.1–2.4 -> 0.54–0.70`) and cuts violations from **18–22% → 2.4–3.8%** (pooled `24% → 9.1%`), though it cannot fix models with large in-box error (`Linear` 39%, `TNO` 16%).
+- **Planner-in-the-loop LTT (`cp_ens_ltt`) strictly dominates all other conformal methods on all 8 architectures** with **100% certificate validity** and valid $\ge 90\%$ trajectory coverage (`92%–100%`):
+  - Pooled regret drops **3× vs. open-loop `cp_ens`** (`78.0 → 25.6`) and **1.7× vs. weighted CP** (`44.1 → 25.6`), with the lowest violations of any conformal method (**`16%` pooled**; **`6.5%–10%`** on the 6 neural models: `MLP` `22% → 6.6%`, `RSSM` `19% → 6.5%`, `Koopman` `20% → 6.7%`).
+- **Closed-loop receding-horizon MPC (`tab_mpc.tex`, 50 tasks):**
+  - Unconstrained MPC still violates constraints **`40%–44%`** of the time (`82%` for `TNO`).
+  - Baseline **Conformal trust horizon (`HALT`)** collapses in closed loop (`84%–97%` violations, $J = 1{,}820\text{–}6{,}570$).
+  - **`cp_ens_ltt`** cuts closed-loop violations nearly **in half** across all 6 accurate neural models (`MLP` `44% → 22%`, `Koopman` `41% → 22%`, `PE-MLP` `40% → 21%`, `PE-GRU` `42% → 25%`, `RSSM` `40% → 28%`, `Transformer` `41% → 31%`) at nearly identical cost $J$ (`~8 → ~9`).
+
+### 9.3 Completed & Partial Planning Sweeps
+- **`sweeps/reactor_calibration` (`105/105` complete):** `cp_ens_ltt` maintains valid coverage across all risk levels (`alpha = 0.05`: 95.6%–99.9%; `alpha = 0.10`: 94.7%–100%; `alpha = 0.20`: 87.9%–100%) and down to 50 calibration tasks (`ltt50`: `MLP` 95.9% cov, regret `6.61` matching 250-task calibration).
+- **`sweeps/reactor_horizon` (running, partial table written):** Unconstrained regret and violations climb sharply with horizon (`MLP`: `h10` `0.194` / `2.4%` → `h20` `0.771` / `7.6%` → `h30` `2.05` / `20.9%` → `h40` `4.29` / `24.0%`), while `cp_ens_ltt` holds **95%–100% coverage** across `h10`–`h40`.
+
+---
+
+## 10. Live Slurm Job Tracker (Last updated: 2026-12-02 20:20 CST)
+
+**Compute used so far:** ~70 GH200 GPU-h total (`2,031` GH200 GPU-h remaining on `bgeh-dtai-gh`). **All Reactor CPU stages are 100% complete.**
 
 | Domain | Stage | Cluster | Job ID | Units / Tasks | Status |
 |---|---|---|---|---|---|
-| `reactor/main` | `gen` / `tasks` / `oracle` | Delta | `24731297` / `324` / `325` | 100 / 1 / 25 | **DONE** |
-| `reactor/main` | `train` / `eval` | DeltaAI | `3691792` / `3708298` | 45 / 45 | **DONE** |
-| `reactor/main` | `search` | Delta (`cpu`) | `24842252` | 40 / 40 | **DONE** |
-| `reactor/main` | `plan` | DeltaAI (`ghx4`) | `3691891` | 40 / 16 (3h) | **PENDING** (Priority — unblocked) |
-| `torax/main` | `gen` / `tasks` / `oracle` | Delta | `24731326` / `351` / `355` | 200 / 1 / 4 | **DONE** |
-| `torax/main` | `train` / `eval` | DeltaAI | `3691840` / `3708298` | 50 / 50 | **DONE** |
-| `torax/main` | `search` | Delta (`cpu`) | `24842253` | 6 / 15 done (11 running) | **RUNNING** |
-| `torax/main` | `plan` | DeltaAI (`ghx4`) | `3691959` | 45 / 16 (3h) | **PENDING** (Priority — unblocked) |
-| `sweeps/reactor_cf_training` | `train` / `eval` | DeltaAI | `3695023` / `3708298` | 45 / 45 | **DONE** |
-| `sweeps/reactor_cf_training` | `plan` | DeltaAI (`ghx4`) | `3695025` | 45 / 16 | **PENDING** (Priority — unblocked) |
-| `sweeps/reactor_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695026` → `027` + `028` | 15/60 done (n7000 reused) | **PENDING** (Priority — unblocked) |
-| `sweeps/reactor_calibration` | `plan` | DeltaAI (`ghx4`) | `3695029` | 105 / 16 | **PENDING** (Priority — unblocked) |
-| `sweeps/reactor_horizon` | `tasks` → `oracle` | Delta (`cpu`) | `24842348` → `24842350` | 3/4 tasks, 25/100 oracle | **PENDING** |
-| `sweeps/reactor_horizon` | `plan` | DeltaAI (`ghx4`) | `3695030` | 60 / 16 | **PENDING** (Priority — unblocked) |
-| `sweeps/reactor_partial_obs` | `gen` / `tasks` → `oracle` | Delta (`cpu`) | `24842353` (oracle) | 140/140 gen, 2/2 tasks, 25/50 oracle | **PENDING** (unblocked) |
-| `sweeps/reactor_partial_obs` | `train` → `eval` | DeltaAI (`ghx4`) | `3709029` → `3709032` | 18/36 done (full reused) | **PENDING** |
-| `sweeps/reactor_planner_budget` | `plan` | DeltaAI (`ghx4`) | `3709036` | 75 / 16 | **PENDING** |
-| `sweeps/torax_planner_budget` | `plan` | DeltaAI (`ghx4`) | `3709037` | 45 / 16 | **PENDING** |
-| `sweeps/reactor_model_size` | `train` → `eval` → `plan` | DeltaAI (`ghx4`) | `3709038` → `039` → `040` | 39 / 39 / 45 | **PENDING** |
-| `sweeps/torax_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695031` → `033` + `034` | 15/45 done (n3500 reused) | **PENDING** (Priority — unblocked) |
+| `reactor/main` | ALL 8 STAGES (`gen`..`search`) | Delta + DeltaAI | `3691891` (`plan`) | 100% (`plan 40/40`, `search 40/40`) | **DONE** |
+| `sweeps/reactor_calibration` | ALL STAGES (`plan 105/105`) | DeltaAI (`ghx4`) | `3695029` | 105 / 105 | **DONE** |
+| `sweeps/reactor_horizon` | `tasks` / `oracle` → `plan` | Delta DONE; DeltaAI | `3695030` (`plan`) | 31+/60 (5 running, 4 left) | **RUNNING** |
+| `sweeps/reactor_cf_training` | `train` / `eval` → `plan` | DeltaAI (`ghx4`) | `3695025` (`plan`) | 45/45 eval; `plan` queued | **PENDING** (Priority) |
+| `sweeps/reactor_data_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3695026` DONE; `027`+`028` | `train 60/60` DONE | **PENDING** (Priority) |
+| `sweeps/reactor_partial_obs` | `gen`/`tasks`/`oracle` → `train`/`eval`/`plan` | Delta DONE; DeltaAI | `3709029` → `032` + `3715913` | `oracle 50/50` DONE; GPU queued | **PENDING** |
+| `sweeps/reactor_planner_budget` | `plan` | DeltaAI (`ghx4`) | `3709036` | 75 / 16 | **PENDING** (Priority) |
+| `sweeps/reactor_model_size` | `train` → `eval` → `plan` | DeltaAI (`ghx4`) | `3709038` → `039` → `040` | 39 / 39 / 45 | **PENDING** (Priority) |
+| `torax/main` (**`torax_v2`**) | `pilot` → `gen`/`tasks`/`oracle` → GPU | Delta + DeltaAI | *cancelled v1 `3691959`* | Syncing `190da49` & launching `torax_v2` | **LAUNCHING** |
+| `sweeps/torax_data_size` (**`v2`**) | `train`/`eval`/`plan` | DeltaAI (`ghx4`) | *cancelled v1 `3695033`–`34`* | Resubmit after `torax_v2` `gen` | **WAITING ON `v2`** |
+| `sweeps/torax_planner_budget` (**`v2`**) | `plan` | DeltaAI (`ghx4`) | *cancelled v1 `3709037`* | Resubmit after `torax_v2` `train`+`oracle` | **WAITING ON `v2`** |
 
-### Next stages after DeltaAI `plan` + sweep jobs complete
-1. Submit `sweeps/reactor_partial_obs` `plan` on DeltaAI once `oracle` (`24842353`) finishes.
-2. Re-run full `icwm analyze` (without `--allow-partial`) across `configs/reactor/main.yaml`, `configs/torax/main.yaml`, and all completed `configs/sweeps/*.yaml` to add `tab_planning`, `tab_fix`, `tab_coverage`, `tab_mpc`, `fig_exploitation`, `fig_fix`, `fig_coverage`, and full `torax/main` `tab_search`.
-3. Update `results/` and `docs/run_log.md` and push final paper tables/figures to GitHub.
+### Next stage after `torax/main` `plan` and remaining sweeps complete
+Re-run full `icwm analyze` across `configs/reactor/main.yaml`, `configs/torax/main.yaml`, and all 9 `configs/sweeps/*.yaml`, and push the final complete paper tables, figures, and `manifest.json` to GitHub.

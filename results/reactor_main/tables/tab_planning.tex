@@ -1,0 +1,19 @@
+\begin{table}[t]
+\centering\small
+\caption{Planning inside each model and replaying in the simulator, reactor\_main (250 tasks). $\hat J$: objective the model predicts for its own plan; $J$: objective in the simulator. Regret vs. the oracle plan $=$ Gap $-$ Bias $+$ Opt exactly, with Gap $=J-\hat J$ at the model's plan (exploitation), Bias the same quantity at the oracle's plan (ordinary model error) and Opt $=\hat J(\text{model plan})-\hat J(\text{oracle plan})$. Norm.: regret relative to the factual programme. Viol.: fraction of plans whose worst constraint violation exceeds 0.1 of the constraint scale (oracle: 0.00).}
+\label{tab:planning:reactor_main}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Model & $\hat J$ & $J$ & Gap & Bias & Opt & Regret & Norm. & Viol. \\
+\midrule
+Linear (DMDc) & 2.32 {\scriptsize[2, 2.67]} & 12.4 {\scriptsize[10.1, 14.8]} & 10.1 {\scriptsize[7.88, 12.4]} & -1.14e+04 {\scriptsize[-1.83e+04, -5.48e+03]} & -1.14e+04 {\scriptsize[-1.83e+04, -5.48e+03]} & 12 {\scriptsize[9.83, 14.3]} & 0.0024 {\scriptsize[0.0016, 0.0038]} & 0.45 {\scriptsize[0.4, 0.51]} \\
+MLP (multi-step) & 2.37 {\scriptsize[1.85, 3.01]} & 2.49 {\scriptsize[1.93, 3.18]} & 0.128 {\scriptsize[0.0106, 0.274]} & -0.0772 {\scriptsize[-0.15, -0.0241]} & 1.92 {\scriptsize[1.58, 2.33]} & 2.12 {\scriptsize[1.71, 2.59]} & 0.00042 {\scriptsize[0.00027, 0.0007]} & 0.22 {\scriptsize[0.18, 0.26]} \\
+Deep Koopman & 2.11 {\scriptsize[1.71, 2.6]} & 2.76 {\scriptsize[2.02, 3.76]} & 0.65 {\scriptsize[0.246, 1.28]} & -2.48 {\scriptsize[-4.6, -0.99]} & -0.745 {\scriptsize[-2.87, 0.761]} & 2.39 {\scriptsize[1.83, 3.11]} & 0.00047 {\scriptsize[0.0003, 0.00083]} & 0.2 {\scriptsize[0.16, 0.24]} \\
+Prob. ensemble MLP & 2.39 {\scriptsize[1.83, 3.07]} & 2.46 {\scriptsize[1.89, 3.2]} & 0.0731 {\scriptsize[0.0173, 0.148]} & -0.116 {\scriptsize[-0.229, -0.0416]} & 1.9 {\scriptsize[1.54, 2.31]} & 2.08 {\scriptsize[1.68, 2.55]} & 0.00041 {\scriptsize[0.00027, 0.00069]} & 0.19 {\scriptsize[0.15, 0.23]} \\
+Prob. ensemble GRU & 2.22 {\scriptsize[1.78, 2.74]} & 2.6 {\scriptsize[1.97, 3.42]} & 0.38 {\scriptsize[0.142, 0.742]} & 0.0314 {\scriptsize[-0.0905, 0.171]} & 1.88 {\scriptsize[1.52, 2.28]} & 2.23 {\scriptsize[1.78, 2.78]} & 0.00044 {\scriptsize[0.00028, 0.00075]} & 0.18 {\scriptsize[0.14, 0.22]} \\
+RSSM (Dreamer) & 2.07 {\scriptsize[1.7, 2.5]} & 2.72 {\scriptsize[2.03, 3.6]} & 0.648 {\scriptsize[0.262, 1.2]} & -0.059 {\scriptsize[-0.273, 0.17]} & 1.63 {\scriptsize[1.27, 2.02]} & 2.34 {\scriptsize[1.83, 2.96]} & 0.00046 {\scriptsize[0.00029, 0.00079]} & 0.19 {\scriptsize[0.15, 0.23]} \\
+Transformer & 2.49 {\scriptsize[1.93, 3.19]} & 2.55 {\scriptsize[1.95, 3.28]} & 0.0637 {\scriptsize[0.00233, 0.164]} & -0.722 {\scriptsize[-1.64, -0.211]} & 1.39 {\scriptsize[0.471, 2]} & 2.18 {\scriptsize[1.77, 2.66]} & 0.00043 {\scriptsize[0.00028, 0.00073]} & 0.18 {\scriptsize[0.14, 0.22]} \\
+Neural operator (time) & 2.11 {\scriptsize[1.76, 2.49]} & 6.42 {\scriptsize[5.4, 7.53]} & 4.31 {\scriptsize[3.55, 5.2]} & -136 {\scriptsize[-278, -47]} & -134 {\scriptsize[-276, -45.3]} & 6.04 {\scriptsize[5.19, 6.93]} & 0.0012 {\scriptsize[0.0008, 0.0019]} & 0.33 {\scriptsize[0.29, 0.37]} \\
+\bottomrule
+\end{tabular}
+\end{table}
