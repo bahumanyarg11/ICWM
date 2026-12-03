@@ -415,7 +415,8 @@ def analyze_experiment(cfg: dict, n_boot: int, allow_partial: bool, light: bool 
         res["plan"] = S.plan_stats(plan, n_boot, tol)
         res["mpc"] = S.mpc_stats(plan, n_boot, tol)
         res["coverage"] = S.coverage_stats(plan, float(cfg["plan"]["conformal"]["alpha"]))
-        res["plan_summaries"] = {m: v["summary"] for m, v in plan["models"].items()}
+        if not light:
+            res["plan_summaries"] = {m: v["summary"] for m, v in plan["models"].items()}
     if not light and len(cf) >= 3:
         res["rank"] = S.rank_stats(cf, plan, n_boot, tol)
     if search:
