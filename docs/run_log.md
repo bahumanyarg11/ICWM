@@ -187,13 +187,13 @@ To do on the clusters (nothing from v1 is reused; new paths are created automati
 ### 9.3 Completed & Active Planning Sweeps
 - **`sweeps/reactor_calibration` (`105/105` complete):** `cp_ens_ltt` maintains valid coverage across all risk levels (`alpha = 0.05`: 95.6%–99.9%; `alpha = 0.10`: 94.7%–100%; `alpha = 0.20`: 87.9%–100%) and down to 50 calibration tasks (`ltt50`: `MLP` 95.9% cov, regret `6.61` matching 250-task calibration).
 - **`sweeps/reactor_horizon` (`60/60` complete!):** Causal models (`MLP`, `PE-MLP`, `Transformer`) are near-perfect at `h10` (Regret `0.07–0.19`, Viol `0.1–2.4%`) and compound sharply to `h40` (Regret `4.4–5.2`, Viol `23–24%`), whereas acausal `TNO` suffers severely at short horizons (`h10` Regret `23.5`, Viol `43.7%`). `cp_ens_ltt` maintains **93.7%–100% coverage** across every architecture and horizon (`h10`–`h40`).
-- **`sweeps/reactor_cf_training` (`28/45`+ planning running):** Even when trained with counterfactual branches (`with_branches`), unconstrained planning regret and constraint violations barely change (`MLP`: Regret `2.07 -> 2.03`, Viol `19.7% -> 18.4%`; `PE-MLP`: `2.02 -> 2.05`, `16.9% -> 17.3%`; `Transformer`: `2.09 -> 2.07`, `20.6% -> 18.0%`) — directly confirming that adding counterfactual training data alone does not prevent planner exploitation.
+- **`sweeps/reactor_cf_training` (`45/45` complete!):** Across all 5 architectures (`Linear`, `MLP`, `PE-MLP`, `Transformer`, `TNO`), adding counterfactual training branches (`with_branches`) leaves unconstrained planning regret and constraint violations essentially unchanged vs. matched-budget and same-trajectory baselines (`MLP`: `2.07/19.7%` → `2.03/18.4%`; `PE-MLP`: `2.02/16.9%` → `2.05/17.3%`; `Transformer`: `2.09/21.1%` → `2.10/19.6%`; `TNO`: `6.01/32.9%` → `5.82/30.7%`), while `cp_ens_ltt` preserves 94%–100% coverage across every variant.
 
 ---
 
-## 10. Live Slurm Job Tracker (Last updated: 2026-12-03 10:50 CST)
+## 10. Live Slurm Job Tracker (Last updated: 2026-12-03 16:12 CST)
 
-**Compute used so far:** ~81 GH200 GPU-h total (`2,020` GH200 GPU-h remaining on `bgeh-dtai-gh`). **All Delta CPU stages (`gen`, `tasks`, `oracle`) are now 100% complete across all 11 configs!**
+**Compute used so far:** ~85 GH200 GPU-h total (`2,020` GH200 GPU-h remaining on `bgeh-dtai-gh`). **All Delta CPU stages (`gen`, `tasks`, `oracle`) are 100% complete across all 11 configs; 4 configs (`reactor/main`, `reactor_calibration`, `reactor_horizon`, `reactor_cf_training`) are now 100% complete across every stage.**
 
 ### `torax_v2` Verification Summary (End-to-end verified `gen` → `tasks` → `oracle` → `train` → `eval` → `plan`)
 - **`torax_v2` dataset:** `200/200` shards, **5,000 trajectories**, **18,334 branches**, 157 retries (3.14%), 0 dropped, `profiles=['T_e', 'T_i', 'iota', 'n_e']`. `tasks` (`1/1`) and `oracle` (`4/4`) complete.
@@ -212,7 +212,7 @@ To do on the clusters (nothing from v1 is reused; new paths are created automati
 | `reactor/main` | ALL 8 STAGES (`gen`..`search`) | Delta + DeltaAI | `3691891` (`plan`) | 100% (`plan 40/40`, `search 40/40`) | **DONE** |
 | `sweeps/reactor_calibration` | ALL STAGES (`plan 105/105`) | DeltaAI (`ghx4`) | `3695029` | 105 / 105 | **DONE** |
 | `sweeps/reactor_horizon` | ALL STAGES (`plan 60/60`) | Delta + DeltaAI | `3695030` | 60 / 60 | **DONE** |
-| `sweeps/reactor_cf_training` | `train`/`eval` DONE; `plan` | DeltaAI (`ghx4`) | `3695025` (`plan`) | 28+/45 (3 running, 5 tasks left) | **RUNNING** |
+| `sweeps/reactor_cf_training` | ALL STAGES (`plan 45/45`) | Delta + DeltaAI | `3695025` (`plan`) | 45 / 45 | **DONE** |
 | `sweeps/reactor_data_size` | `train` DONE → `eval` + `plan` | DeltaAI (`ghx4`) | `3695026` DONE; `027`+`028` | `train 60/60` DONE | **PENDING** (Priority) |
 | `sweeps/reactor_partial_obs` | `gen`/`tasks`/`oracle` DONE → GPU | Delta DONE; DeltaAI | `3709029` → `032` + `3715913` | `oracle 50/50` DONE; GPU queued | **PENDING** |
 | `sweeps/reactor_planner_budget` | `plan` | DeltaAI (`ghx4`) | `3709036` | 75 / 16 | **PENDING** (Priority) |
