@@ -201,6 +201,10 @@ To do on the clusters (nothing from v1 is reused; new paths are created automati
 - **Verified `effect_top1pct_share` & `REE` on full `torax_v2` (`linear` DMDc + `persistence` seed 0, `24882890`):**
   - `effect_top1pct_share`: `single = 0.2688`, `step = 0.3837`, `seq_train = 0.0756`, `seq_ood = 0.0882` (down from `0.999` / `0.79` in `v1` — outlier domination resolved!).
   - `linear` (`val = 0.2593`, `forecast = 0.2546`): `REE single = 0.6868`, `step = 0.7206`, `seq_train = 0.4770`, `seq_ood = 0.5630`, `sign = 0.89–0.91`.
+- **Verified `torax_pilot_v2` neural training + eval on GH200 (`3716359`, seed 0, `smoke: true`):**
+  - `pe_mlp` (121s): `val = 0.0318`, `forecast = 0.0290`, `REE single = 0.398`, `step = 0.320`, `seq_train = 0.059`, `seq_ood = 0.435` (`CF = 0.465`), `sign = 0.94–0.99`.
+  - `transformer` (285s): `val = 0.0490`, `forecast = 0.0495`, `REE single = 0.596`, `step = 0.471`, `seq_train = 0.095`, `seq_ood = 0.284` (`CF = 0.300`), `sign = 0.92–0.99`.
+  - Already shows clean rank reversal (`pe_mlp` beats `transformer` 1.7× on forecast, while `transformer` beats `pe_mlp` 1.55× on `seq_ood` REE) with zero `REE = 1.0` artifacts.
 
 | Domain | Stage | Cluster | Job ID | Units / Tasks | Status |
 |---|---|---|---|---|---|
