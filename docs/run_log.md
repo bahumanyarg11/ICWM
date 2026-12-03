@@ -204,7 +204,8 @@ To do on the clusters (nothing from v1 is reused; new paths are created automati
 | `sweeps/reactor_partial_obs` | `gen`/`tasks`/`oracle` → `train`/`eval`/`plan` | Delta DONE; DeltaAI | `3709029` → `032` + `3715913` | `oracle 50/50` DONE; GPU queued | **PENDING** |
 | `sweeps/reactor_planner_budget` | `plan` | DeltaAI (`ghx4`) | `3709036` | 75 / 16 | **PENDING** (Priority) |
 | `sweeps/reactor_model_size` | `train` → `eval` → `plan` | DeltaAI (`ghx4`) | `3709038` → `039` → `040` | 39 / 39 / 45 | **PENDING** (Priority) |
-| `torax/main` (**`torax_v2`**) | `pilot` → `gen`/`tasks`/`oracle` → GPU | Delta + DeltaAI | *cancelled v1 `3691959`* | Syncing `190da49` & launching `torax_v2` | **LAUNCHING** |
+| `torax/pilot` (**`torax_v2`**) | `gen` → `tasks` → `oracle` | Delta (`cpu`) | `24882034` → `24882056` → `24882065` | 14/14 running → 1 → 1 | **RUNNING** |
+| `torax/main` (**`torax_v2`**) | `gen` → `tasks` → `oracle` | Delta (`cpu`) | `24882066` → `24882091` → `24882093` | 25/25 running → 1 → 4 | **RUNNING** |
 | `sweeps/torax_data_size` (**`v2`**) | `train`/`eval`/`plan` | DeltaAI (`ghx4`) | *cancelled v1 `3695033`–`34`* | Resubmit after `torax_v2` `gen` | **WAITING ON `v2`** |
 | `sweeps/torax_planner_budget` (**`v2`**) | `plan` | DeltaAI (`ghx4`) | *cancelled v1 `3709037`* | Resubmit after `torax_v2` `train`+`oracle` | **WAITING ON `v2`** |
 
