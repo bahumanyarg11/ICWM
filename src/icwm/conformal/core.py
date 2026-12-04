@@ -98,6 +98,22 @@ def ltt_select(lambdas: np.ndarray, failures: np.ndarray, n: int, alpha: float, 
             "n": int(n), "alpha": alpha, "delta": delta}
 
 
+def ltt_certify_set(failures: np.ndarray, n: int, alpha: float, delta: float) -> dict:
+    """Learn-then-Test with a Bonferroni correction over an arbitrary finite set of pipelines.
+
+    Fixed-sequence testing needs the risk to fall along a known order.  A family of planners
+    indexed by several knobs (margin size, action box, ...) has no such order, and too much
+    pessimism can raise the risk again (an infeasible tightened problem).  Bonferroni needs no
+    structure: candidate j is certified if its binomial p-value is <= delta / m.  With
+    probability >= 1 - delta every certified candidate has risk <= alpha simultaneously, so
+    *any* rule may pick among them, e.g. the lowest calibration cost.
+    """
+    f = np.asarray(failures, dtype=int)
+    p = np.array([binomial_pvalue(int(k), n, alpha) for k in f])
+    return {"pvalues": p, "certified": p <= delta / max(1, len(f)), "n": int(n), "alpha": alpha, "delta": delta,
+            "level": delta / max(1, len(f))}
+
+
 def selection_adjusted_alpha(alpha: float, n_candidates: int) -> float:
     """Level that keeps coverage >= 1 - alpha for the best of ``n_candidates`` i.i.d. draws
     from the calibration action distribution (union bound; valid for random shooting)."""

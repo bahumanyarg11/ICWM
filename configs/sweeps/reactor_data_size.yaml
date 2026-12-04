@@ -5,9 +5,7 @@ stages: [gen, train, eval, tasks, oracle, plan]
 only_models: [linear, mlp_ms, pe_mlp, transformer, tno]
 train: {seeds: [0, 1, 2]}
 plan:
-  variants:
-    none:       {kind: none}
-    cp_ens_ltt: {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
+  only_variants: [none, box, cs_sel]     # the base config's other variants are not run here
   mpc: {variants: []}
 variants:
   - {name: n250, set: {train.max_train_traj: 250}}

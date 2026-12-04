@@ -139,3 +139,12 @@ def test_profile_std_floor_only_touches_pinned_profile_cells():
     assert np.allclose(plain.obs_std[[0, 1, 3, 4, 5]], floored.obs_std[[0, 1, 3, 4, 5]])   # scalars and live cells untouched
     rms = np.sqrt(np.mean(plain.obs_std[:3] ** 2))
     assert np.isclose(floored.obs_std[2], 0.05 * rms) and floored.obs_std[2] > 100 * plain.obs_std[2]
+
+
+def test_bonferroni_certification_needs_no_order():
+    from icwm.conformal.core import binomial_pvalue, ltt_certify_set
+    # risk is not monotone along the grid: the middle candidate is bad, both ends are good
+    r = ltt_certify_set(np.array([2, 40, 1, 12]), n=250, alpha=0.1, delta=0.1)
+    assert r["certified"].tolist() == [True, False, True, binomial_pvalue(12, 250, 0.1) <= 0.025]
+    assert np.isclose(r["level"], 0.025)
+    assert not ltt_certify_set(np.array([3]), n=20, alpha=0.1, delta=0.1)["certified"][0]   # too few tasks to certify

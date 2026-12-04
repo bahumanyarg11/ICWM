@@ -19,12 +19,15 @@ def expand_knots(knots: torch.Tensor, repeat: int, H: int) -> torch.Tensor:
 
 @torch.no_grad()
 def plan(objective: Callable[[torch.Tensor], torch.Tensor], init: torch.Tensor, H: int, pcfg: dict, seed: int,
-         lo: torch.Tensor | None = None, hi: torch.Tensor | None = None, chunk: int | None = None) -> dict:
+         lo: torch.Tensor | None = None, hi: torch.Tensor | None = None, chunk: int | None = None,
+         init_seq: torch.Tensor | None = None) -> dict:
     """Minimise ``objective`` from the initial mean ``init[N, A]`` (held over the horizon).
 
     ``pcfg``: ``method`` (cem | mppi | random), ``population``, ``iters``, ``elites``,
     ``init_std``, ``min_std``, ``momentum``, ``action_repeat``, ``temperature`` (mppi).
-    ``lo``/``hi`` ([A], normalised) restrict the box.  Returns the best sequence ever
+    ``lo``/``hi`` ([A], normalised) restrict the box.  ``init_seq`` [N, H, A] starts the search
+    from a given sequence instead of holding ``init`` (warm start in closed loop; the spread
+    is then ``warm_std``).  Returns the best sequence ever
     evaluated per instance (``actions[N, H, A]``), its objective and the number of
     objective evaluations per instance.
     """
@@ -40,8 +43,13 @@ def plan(objective: Callable[[torch.Tensor], torch.Tensor], init: torch.Tensor, 
     lo = torch.full((A,), -1.0, device=dev, dtype=dtype) if lo is None else lo.to(dev, dtype)
     hi = torch.full((A,), 1.0, device=dev, dtype=dtype) if hi is None else hi.to(dev, dtype)
     gen = torch.Generator(device="cpu").manual_seed(int(seed))
-    mean = init.clamp(lo, hi)[:, None].expand(N, n_knots, A).clone()
-    std = torch.full((N, n_knots, A), float(pcfg.get("init_std", 0.5)), device=dev, dtype=dtype) * (hi - lo) / 2
+    if init_seq is None:
+        mean = init.clamp(lo, hi)[:, None].expand(N, n_knots, A).clone()
+        std0 = float(pcfg.get("init_std", 0.5))
+    else:                                                   # one value per knot: the action at the knot's first step
+        mean = init_seq.to(dev, dtype)[:, ::rep][:, :n_knots].clamp(lo, hi).clone()
+        std0 = float(pcfg.get("warm_std", pcfg.get("init_std", 0.5)))
+    std = torch.full((N, n_knots, A), std0, device=dev, dtype=dtype) * (hi - lo) / 2
     min_std, mom = float(pcfg.get("min_std", 0.02)), float(pcfg.get("momentum", 0.1))
     best_J = torch.full((N,), float("inf"), device=dev, dtype=dtype)
     best_k = mean.clone()

@@ -208,6 +208,42 @@ The model key does not change, so the stale outputs must be removed by hand befo
 3. Re-run `train`, `eval`, `plan` for `configs/sweeps/reactor_cf_training.yaml` (everything else is skipped as done), then `analyze`.
 4. Check: `n_fit_rows` in the new `DONE.json` is larger than `n_train_traj * 160`, and the two Linear rows differ.
 
+## 9.5 Planning results so far are superseded: planner was not converged; new fix to run (4 Dec 2026)
+
+**Hold all `plan` jobs that have not started** (reactor sweeps `3695028`, `3709036`, `3709040`, `3715913`;
+TORAX `3718693`, `3718695`, `3718696`). Reasons and evidence are in `docs/decisions.md` D-30 and D-31.
+
+Short version. In `results/manifest.json` the unconstrained planner's regret for the accurate reactor models is
+~90 % `Opt` (MLP: regret 2.13, Gap 0.13, Opt 1.92): the planner had not found the plan the model itself
+prefers. 12 CEM iterations were too few; with 30 the model-side objective drops from 2.44 to 0.054 in a local
+reproduction and simulator violations from 32 % to 7 %. The statements in 9.1-9.3 about 18-45 % violations,
+about the training box recovering 71-75 % of regret, about closed-loop violation rates, and about violations
+rising with horizon describe the optimiser and should not be quoted. Counterfactual evaluation (section 8),
+training and the worst-case search are not affected.
+
+What changed in the code (87 tests pass locally; nothing below has run on the clusters):
+- planner budget 12 -> 30 iterations (reactor, TORAX provisional), reactor oracle 25 -> 40, warm-started closed loop;
+- new variants `cs_ens` (margin on the constraint functions) and `cs_sel` (certified selection over margin size
+  x action box, risk = true violation); `box` and `cs_sel` added to the closed-loop variants;
+- sweeps now run `none`, `box`, `cs_sel` only (`plan.only_variants`; they were silently running all 14);
+- planner-budget sweeps: `p64x4`, `p256x8`, `p512x12` (old), `p512x30` (new default), `p1024x60`, `mppi512x30`.
+
+To do, in this order:
+1. Convergence check on real models, both domains (minutes, one GPU):
+   `python scripts/planner_convergence.py -c configs/reactor/main.yaml -m mlp_ms` and `-m transformer`;
+   `python scripts/planner_convergence.py -c configs/torax/main.yaml -m pe_mlp` (after `torax_v2` training).
+   The planner is converged when "model predicts violation" is ~0 and the model objective has stopped falling.
+   If TORAX needs more than 30 iterations, raise `plan.planner.iters` there before planning.
+2. Reactor oracle changed -> re-run `oracle` for `reactor/main` and the reactor sweeps (Delta CPU; new path, automatic).
+3. Archive the old planning outputs (`$ICWM_ROOT/exp/reactor_main/plan`, and `plan` under every
+   `exp/reactor_*__*` sweep variant): the config guard refuses to mix old and new settings in one directory.
+4. Re-run `plan` for `reactor/main`, then the reactor sweeps (`reactor_planner_budget` first: it is now the
+   evidence for the convergence finding). TORAX `plan` after step 1.
+5. `analyze`; read `Opt` in `tab_planning`/sweep tables first. It should be <= ~0 for `none`.
+
+Cost: about 2.5x the previous planning time per unit for the main configs (more iterations, 11 extra calibration
+runs for `cs_sel`), less for the sweeps (3 variants instead of 14).
+
 ## 10. Live Slurm Job Tracker (Last updated: 2026-12-03 23:11 CST)
 
 **Compute used so far:** ~86 GH200 GPU-h total (`2,020` GH200 GPU-h remaining on `bgeh-dtai-gh`). **All Delta CPU stages (`gen`, `tasks`, `oracle`) are 100% complete across all 11 configs; 4 configs (`reactor/main`, `reactor_calibration`, `reactor_horizon`, `reactor_cf_training`) are 100% complete across every stage, and `reactor_data_size` `train`+`eval` (`60/60`) is complete.**

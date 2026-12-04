@@ -5,14 +5,7 @@ stages: [gen, train, eval, tasks, oracle, plan]
 only_models: [linear, mlp_ms, pe_mlp, transformer, tno]
 train: {seeds: [0, 1, 2]}
 plan:
-  variants:
-    none:         {kind: none}
-    cp_const:     {kind: conformal, scale: const, calib: open}
-    cp_ens:       {kind: conformal, scale: ens, calib: open}
-    cp_knn:       {kind: conformal, scale: knn, calib: open}
-    cp_ens_weighted: {kind: conformal, scale: ens, calib: weighted}
-    cp_ens_ltt:   {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
-    cp_const_ltt: {kind: conformal, scale: const, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
+  only_variants: [none, box, cp_const, cp_ens, cp_knn, cp_ens_weighted, cp_ens_ltt, cp_const_ltt, cs_ens, cs_sel]
   mpc: {variants: []}
 variants:
   - {name: alpha05, set: {plan.conformal.alpha: 0.05}}

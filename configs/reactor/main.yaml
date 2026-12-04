@@ -96,8 +96,10 @@ plan:
       - {name: power_rate, expr: {n: 1.0}, rate_max: 0.025, scale: 0.01}
       - {name: hot_leg,    expr: {T_cool: 2.0, T_in: -1.0}, max: 597.0, scale: 1.0}
       - {name: fuel_temp,  expr: {T_fuel: 1.0}, max: 915.0, scale: 5.0}
-  planner: {method: cem, population: 512, iters: 12, elites: 50, action_repeat: 3, init_std: 0.5, action_box: full}
-  oracle:  {method: cem, population: 256, iters: 25, elites: 25, action_repeat: 3, init_std: 0.5, chunk: 10}
+  # 30 iterations: at 12 the search had not converged and most of the planning regret was optimiser error (D-30);
+  # check with scripts/planner_convergence.py before changing the budget
+  planner: {method: cem, population: 512, iters: 30, elites: 50, action_repeat: 3, init_std: 0.5, action_box: full}
+  oracle:  {method: cem, population: 256, iters: 40, elites: 25, action_repeat: 3, init_std: 0.5, chunk: 10}
   conformal: {alpha: 0.1, delta: 0.1, calib_dist: [train, ood], floor: 0.1, knn_ref: 4000}
   variants:
     none:            {kind: none}
@@ -112,13 +114,17 @@ plan:
     cp_ens_horizon:  {kind: conformal, scale: ens, calib: open, mode: horizon, tau_quantile: 0.5, mpc_only: true}   # trust horizon (closed loop)
     cp_ens_ltt:      {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
     cp_const_ltt:    {kind: conformal, scale: const, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
+    cs_ens:          {kind: conformal, space: constraint, scale: ens, calib: open}     # margin on the constraints themselves (D-31)
+    # certified planner selection: margin size x action box, violation risk <= alpha, cheapest certified candidate (D-31)
+    cs_sel:          {kind: conformal, space: constraint, scale: ens, calib: ltt, risk: violation, select: bonferroni,
+                      lambdas: [0, 0.25, 0.5, 1, 2], boxes: [full, train]}
     rs_none:         {kind: none, planner: {method: programme, population: 64, dist: ood}}
     rs_cp_select:    {kind: conformal, scale: ens, calib: selection, planner: {method: programme, population: 64, dist: ood}}
   mpc:
-    variants: [none, cp_ens_ltt, cp_ens_horizon]
+    variants: [none, box, cp_ens_ltt, cs_sel, cp_ens_horizon]
     n_tasks: 50
     replan_every: 2
-    planner: {population: 256, iters: 5}
+    planner: {population: 256, iters: 8, first_iters: 30, warm_start: true, warm_std: 0.15}   # warm-started re-plans (D-30)
 
 search:
   seed: 0

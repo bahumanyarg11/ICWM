@@ -193,6 +193,55 @@ model; the reactor simulator has no gradients and TORAX gradients through the ad
 "guided" variant starts the search where the models disagree most, which is the closest gradient-free
 analogue. Search runs inside the training action box by default (worst case *within* the data's support).
 
+**D-30. The planner must be converged before any planning number is read (4 Dec 2026).** The first reactor
+runs used CEM with 512 candidates and 12 iterations. In the pushed `reactor_main` manifest the regret of the
+unconstrained planner for the accurate models is almost entirely the `Opt` term of the decomposition
+(MLP: regret 2.13 = Gap 0.13 + Opt 1.92 - Bias(-0.08)): the model itself rates the oracle's plan better than the
+plan its own planner returned. A local reproduction (1,200 trajectories, MLP trained 4,000 steps, 60 tasks, not a
+result) shows the cause directly, with no simulator involved: at 12 iterations the planner's plan has model
+objective 2.44 and the model predicts a violation on 27 % of tasks; at 30 iterations 0.054 and 0 %; at 40
+(1,024 candidates) 0.026. Replayed in the simulator, the unconstrained planner goes from regret 2.57 and 32 %
+violations to 0.17 and 7 %. So the "18-45 % violations" of the first tables measured the optimiser, not the
+models, and the training action box helped mainly because a smaller box is easier to search (box: regret 0.65
+at 12 iterations, 0.08 at 30). The closed loop was worse: 256 candidates, 5 iterations, cold start every re-plan.
+
+Changes: `plan.planner.iters` 12 -> 30 (reactor; provisional for TORAX), reactor oracle 25 -> 40 iterations (the
+model-based plan beat the oracle on half the tasks at 30 iterations, so the oracle was slightly short too),
+closed loop warm-starts each re-plan from the rest of the previous plan (`warm_start`, `first_iters`),
+`scripts/planner_convergence.py` prints the convergence table for a trained model, and the planner-budget
+sweeps keep the old budget as one of their points. The sweep tables now print `Opt`. All planning results
+computed with the old budget (reactor main, calibration, horizon, cf_training) are superseded; counterfactual
+evaluation, search and training are unaffected.
+
+**D-31. The fix is a calibrated margin on the constraints plus certified selection of the planner (4 Dec 2026).**
+Why the state tube lost: (i) it inflates the tracking cost by the tube radius, so the planner trades tracking
+for low disagreement; (ii) it tightens a rate limit by `r_t + r_{t-1}` although consecutive errors nearly
+cancel, and with a limit of 0.025 per step and a reference ramp of 0.02 the tightened problem is infeasible
+for any useful plan; (iii) once infeasible, the penalty trades one constraint against another and true
+violations go *up* with the tube size. With a converged planner the smallest tube on the LTT grid still costs
+11-26 in objective against 0.15 without it (local run, calibration tasks).
+
+The replacement keeps the same two-level argument and changes what it is applied to:
+1. *Constraint-space margin* (`space: constraint`, `ConTube`): the split-conformal score is the one-sided
+   error of each constraint function, `(g_true - g_pred)_+ / sigma`, with `sigma` the member spread of `g` plus a
+   floor. Constraints are tightened by `q * sigma`; the cost stays nominal.
+2. *Certified selection* (`calib: ltt, risk: violation, select: bonferroni`): candidates are margin sizes
+   (including zero) crossed with action boxes (`boxes: [full, train]`). Each is run through the whole
+   plan-then-replay pipeline on the calibration tasks; a candidate is certified if the binomial p-value of its
+   *violation count* is below delta / m. With probability 1 - delta every certified candidate has violation
+   probability <= alpha on new tasks, planner reaction included, so the cheapest certified candidate on the
+   calibration tasks is chosen. Bonferroni replaces fixed-sequence testing because the risk is not monotone
+   in the margin (point iii). The training box is a member of the family, so whenever it certifies the
+   selection is at least as cheap on the calibration tasks, and it carries a guarantee the box alone lacks.
+
+Local evidence (same caveats; calibration tasks, 80 per model): with the member-scaled margin at half the
+conformal quantile the MLP has 0 violations at objective 0.27 (0.15 with no margin), the ensemble MLP 0
+violations at 0.30 (0.53 and 3.7 % violations with no margin): the margin costs roughly 0.1 where the state
+tube cost 11-26. **Not yet measured: the selected planner on held-out test tasks, against the box, on any
+model.** The local runs were stopped when the laptop ran out of memory and disk. For accurate reactor models
+the expected outcome is that zero margin already certifies; the method earns its place where models are
+genuinely exploited (linear, TNO, small data, partial observation, TORAX).
+
 ## Engineering
 
 **D-31. Models are stored under a hash of everything that affects training**, experiments under their name.

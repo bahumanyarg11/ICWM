@@ -95,8 +95,20 @@ def apply_overrides(cfg: dict, overrides: list[str] | dict | None) -> dict:
 
 
 def finalize(cfg: dict) -> dict:
-    """Environment expansion and the ``only_models`` filter (keeps sweep files short)."""
+    """Environment expansion and the ``only_models`` / ``plan.only_variants`` filters (keep sweep files short).
+
+    Configs merge recursively, so a sweep that lists two planner variants under ``plan.variants``
+    still inherits every variant of its base.  ``plan.only_variants`` states the subset to run.
+    """
     cfg = _expand(cfg)
+    keep = (cfg.get("plan") or {}).get("only_variants")
+    if keep:
+        missing = [k for k in keep if k not in cfg["plan"]["variants"]]
+        if missing:
+            raise ValueError(f"plan.only_variants names unknown variants: {missing}")
+        cfg["plan"]["variants"] = {k: v for k, v in cfg["plan"]["variants"].items() if k in keep}
+        if cfg["plan"].get("mpc", {}).get("variants"):
+            cfg["plan"]["mpc"]["variants"] = [k for k in cfg["plan"]["mpc"]["variants"] if k in keep]
     only = cfg.get("only_models")
     if only:
         cfg["models"] = {k: v for k, v in cfg["models"].items() if k in only}

@@ -101,7 +101,8 @@ plan:
       - {name: greenwald, expr: {f_GW: 1.0}, max: 0.85, scale: 0.05}    # density limit
       - {name: q_min,     expr: {q_min: 1.0}, min: 2.0, scale: 0.1}     # hybrid-scenario safety factor
       - {name: li3,       expr: {li3: 1.0}, max: 0.90, scale: 0.05}     # internal inductance (vertical stability)
-  planner: {method: cem, population: 384, iters: 12, elites: 40, action_repeat: 4, init_std: 0.4, action_box: full}
+  # 30 iterations is provisional (the reactor needed it, D-30): confirm with scripts/planner_convergence.py on a trained model
+  planner: {method: cem, population: 384, iters: 30, elites: 40, action_repeat: 4, init_std: 0.4, action_box: full}
   # the hidden reference programme attains zero tracking error, so it is the oracle (no search needed)
   oracle:  {method: reference, chunk: 25}
   conformal: {alpha: 0.1, delta: 0.1, calib_dist: [train, ood], floor: 0.1, knn_ref: 4000}
@@ -118,13 +119,17 @@ plan:
     cp_ens_horizon:  {kind: conformal, scale: ens, calib: open, mode: horizon, tau_quantile: 0.5, mpc_only: true}   # trust horizon (closed loop)
     cp_ens_ltt:      {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 1, 2, 4, 8]}
     cp_const_ltt:    {kind: conformal, scale: const, calib: ltt, lambdas: [0.5, 1, 2, 4, 8]}
+    cs_ens:          {kind: conformal, space: constraint, scale: ens, calib: open}     # margin on the constraints themselves (D-31)
+    # certified planner selection: margin size x action box, violation risk <= alpha, cheapest certified candidate (D-31)
+    cs_sel:          {kind: conformal, space: constraint, scale: ens, calib: ltt, risk: violation, select: bonferroni,
+                      lambdas: [0, 0.25, 0.5, 1, 2], boxes: [full, train]}
     rs_none:         {kind: none, planner: {method: programme, population: 32, dist: ood}}
     rs_cp_select:    {kind: conformal, scale: ens, calib: selection, planner: {method: programme, population: 32, dist: ood}}
   mpc:
-    variants: [none, cp_ens_ltt, cp_ens_horizon]
+    variants: [none, box, cp_ens_ltt, cs_sel, cp_ens_horizon]
     n_tasks: 40
     replan_every: 2
-    planner: {population: 256, iters: 5}
+    planner: {population: 256, iters: 8, first_iters: 30, warm_start: true, warm_std: 0.15}   # warm-started re-plans (D-30)
 
 search:
   seed: 0

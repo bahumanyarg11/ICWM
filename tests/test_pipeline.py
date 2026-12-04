@@ -190,3 +190,49 @@ def test_linear_model_trained_with_branches_differs_and_is_keyed_separately(toy_
     assert paths.model_dir(toy_cfg, "linear", 0) != paths.model_dir(with_b, "linear", 0)
     n_branch = b["n_train_transitions"] - a["n_train_transitions"]
     assert n_branch > 0 and b["n_fit_rows"] == a["n_fit_rows"] + n_branch
+
+
+def test_only_variants_states_the_subset_a_sweep_runs(tmp_path):
+    """Configs merge recursively, so listing two variants in a sweep does not drop the base's others."""
+    (tmp_path / "base.yaml").write_text(
+        "name: b\nroot: r\nmodels: {a: {arch: linear}}\n"
+        "plan: {variants: {none: {kind: none}, box: {kind: none, action_box: train}, mopo: {kind: mopo}},"
+        " mpc: {variants: [none, mopo]}}\n")
+    (tmp_path / "s.yaml").write_text("base: base.yaml\nplan: {only_variants: [none, box]}\n")
+    cfg = load_config(tmp_path / "s.yaml")
+    assert list(cfg["plan"]["variants"]) == ["none", "box"] and cfg["plan"]["mpc"]["variants"] == ["none"]
+    (tmp_path / "bad.yaml").write_text("base: base.yaml\nplan: {only_variants: [nope]}\n")
+    with pytest.raises(ValueError, match="unknown variants"):
+        load_config(tmp_path / "bad.yaml")
+
+
+def test_constraint_margin_tightens_constraints_and_leaves_the_cost_alone():
+    from icwm.planning.run import ConTube, constraint_scores
+    from icwm.planning.tasks import TaskBatch, TrackTask
+    meta = {"obs_spec": {"names": ["x", "y"], "profiles": {}, "scalars": {}}}
+    task = TrackTask({"horizon": 4, "track": [{"var": "x", "scale": 1.0}], "penalty": 10.0,
+                      "constraints": [{"name": "cap", "expr": {"y": 1.0}, "max": 1.0, "scale": 0.5},
+                                      {"name": "rate", "expr": {"y": 1.0}, "rate_max": 0.2, "scale": 0.1}]}, meta)
+    obs = torch.zeros(1, 1, 4, 2)
+    obs[..., 1] = torch.tensor([0.1, 0.2, 0.3, 0.4])                 # y rises by 0.1 per step: both constraints slack
+    tb = TaskBatch(torch.zeros(1, 4, 1), torch.zeros(1, 2), torch.zeros(1, 1))
+    act = torch.zeros(1, 1, 4, 1)
+    free = task.objective(obs, act, tb)
+    assert float(free["viol"]) == 0.0
+    tube = ConTube("const", np.full((4, 2), 0.5), q=3.0)             # margin 1.5 scaled units on every constraint
+    margin = tube.q * tube.sigma(task, obs, None, tb)
+    tight = task.objective(obs, act, tb, None, margin)
+    assert torch.allclose(tight["cost"], free["cost"])               # nominal cost: the objective is not distorted
+    assert float(tight["viol"]) == pytest.approx(0.5)                # rate: (0.1 - 0.2) / 0.1 + 1.5
+    # one-sided score: over-predicting a constraint is not a failure
+    assert constraint_scores(np.array([[[-5.0, -1.0]], [[0.4, 0.2]]]), np.full((1, 2), 0.2)).tolist() == [0.0, 2.0]
+
+
+def test_warm_started_search_starts_from_the_given_sequence():
+    from icwm.planning.planner import plan
+    target = torch.linspace(-0.8, 0.8, 6)[None, :, None]             # [1, H, 1]
+    obj = lambda a: ((a - target[:, None]) ** 2).sum((-1, -2))       # noqa: E731
+    pc = {"method": "cem", "population": 16, "iters": 1, "elites": 4, "action_repeat": 1, "init_std": 0.5, "warm_std": 0.01}
+    cold = plan(obj, torch.zeros(1, 1), 6, pc, seed=0)
+    warm = plan(obj, torch.zeros(1, 1), 6, pc, seed=0, init_seq=target)
+    assert float(warm["J"]) < 1e-9 < float(cold["J"])                # the warm start is evaluated as given

@@ -1,17 +1,17 @@
-# Planner budget: more search inside the model finds more of its errors.
+# Planner budget.  Too little search leaves optimiser error that looks like model failure (D-30);
+# more search than needed is where genuine exploitation of model errors would show.
 base: ../reactor/main.yaml
 sweep_name: reactor_planner_budget
 stages: [gen, train, eval, tasks, oracle, plan]
 only_models: [linear, mlp_ms, pe_mlp, transformer, tno]
 train: {seeds: [0, 1, 2]}
 plan:
-  variants:
-    none:       {kind: none}
-    cp_ens_ltt: {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 0.75, 1, 1.5, 2, 3, 4, 6]}
+  only_variants: [none, box, cs_sel]     # the base config's other variants are not run here
   mpc: {variants: []}
 variants:
   - {name: p64x4, set: {plan.planner.population: 64, plan.planner.iters: 4, plan.planner.elites: 8}}
   - {name: p256x8, set: {plan.planner.population: 256, plan.planner.iters: 8, plan.planner.elites: 25}}
-  - {name: p512x12, set: {}}
-  - {name: p1024x24, set: {plan.planner.population: 1024, plan.planner.iters: 24, plan.planner.elites: 100}}
-  - {name: mppi512x12, set: {plan.planner.method: mppi}}
+  - {name: p512x12, set: {plan.planner.iters: 12}}        # the budget of the first runs (not converged)
+  - {name: p512x30, set: {}}
+  - {name: p1024x60, set: {plan.planner.population: 1024, plan.planner.iters: 60, plan.planner.elites: 100}}
+  - {name: mppi512x30, set: {plan.planner.method: mppi}}

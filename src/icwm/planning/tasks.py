@@ -141,10 +141,17 @@ class TrackTask:
             out.append(g / c["scale"])
         return torch.stack(out, -1)
 
-    def objective(self, obs, act_n, tb: TaskBatch, radius=None) -> dict:
-        """Returns per-plan ``J`` = cost + penalty and its parts, each [N, P]."""
+    def objective(self, obs, act_n, tb: TaskBatch, radius=None, margin=None) -> dict:
+        """Returns per-plan ``J`` = cost + penalty and its parts, each [N, P].
+
+        ``margin`` [N, P, H, C] (in the scaled units of ``g``) tightens every constraint directly,
+        ``g + margin <= 0``, and leaves the cost at its nominal value: safety is made robust, the
+        objective is not distorted (docs/decisions.md D-30).
+        """
         cost = self.stage_cost(obs, act_n, tb, radius).mean(-1)
         g = self.constraints(obs, tb, radius)
+        if margin is not None:
+            g = g + margin
         viol = torch.relu(g)
         pen = self.mu * (viol + viol ** 2).sum(-1).mean(-1) if g.shape[-1] else torch.zeros_like(cost)
         vmax = viol.flatten(-2).max(-1).values if g.shape[-1] else torch.zeros_like(cost)

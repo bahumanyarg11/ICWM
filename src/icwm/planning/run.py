@@ -25,6 +25,7 @@ from icwm.conformal.core import (
     conformal_quantile,
     coverage,
     horizon_scale,
+    ltt_certify_set,
     ltt_select,
     selection_adjusted_alpha,
     tube_scores,
@@ -318,6 +319,40 @@ class Tube:
         return Tube(self.kind, self.base, q, self.floor)
 
 
+class ConTube:
+    """Calibrated margin on the constraint functions themselves: ``g_true <= g_pred + q * sigma``.
+
+    A state tube tightens a constraint by the worst case over a box of states.  For a rate limit
+    that is ``r_t + r_{t-1}`` although consecutive errors are almost equal and cancel, and for a
+    linear combination it is ``|w| . r``.  Calibrating the error of ``g`` directly is the same
+    conformal argument applied to the quantity that decides safety, and it is one-sided: only
+    under-predicting a constraint is a failure.
+
+    const: sigma = base[h, c]                          (shape of the constraint error along the horizon)
+    ens:   sigma = member std of g + floor * base      (wider where the members disagree about g)
+    """
+
+    def __init__(self, kind: str, base: np.ndarray, q: float, floor: float = 0.1):
+        self.kind, self.base, self.q, self.floor = kind, base, float(q), floor
+
+    def sigma(self, task: TrackTask, mean, members, tb: TaskBatch):
+        H = mean.shape[-2]
+        base = torch.as_tensor(self.base[:H], dtype=mean.dtype, device=mean.device)
+        if self.kind == "const":
+            return base.expand(*mean.shape[:-1], base.shape[-1])
+        if self.kind == "ens":
+            return torch.stack([task.constraints(m, tb) for m in members]).std(0) + self.floor * base
+        raise ValueError(self.kind)
+
+    def with_q(self, q: float) -> "ConTube":
+        return ConTube(self.kind, self.base, q, self.floor)
+
+
+def constraint_scores(g_err: np.ndarray, sigma: np.ndarray) -> np.ndarray:
+    """One-sided score ``max_{h, c} (g_true - g_pred)_+ / sigma`` per rollout."""
+    return (np.maximum(g_err, 0.0) / sigma).reshape(len(g_err), -1).max(1)
+
+
 def uncertainty(members: torch.Tensor, obs_std: np.ndarray) -> torch.Tensor:
     """Scalar disagreement per step, [N, P, H]: RMS over dims of the member std in training-std units."""
     s = members.std(0) / torch.as_tensor(obs_std, dtype=members.dtype, device=members.device)
@@ -352,20 +387,22 @@ class Variant:
         act_phys = act_n * torch.as_tensor(ts.act_half, device=act_n.device) + torch.as_tensor(ts.act_mid, device=act_n.device)
         mean, members = self.pred(ctx_obs, ctx_act, act_phys, self.need_members)
         plan_mean = members.mean(0) if self.kind == "ens_mean" else mean
-        radius = None
-        if self.tube is not None:
+        radius = margin = None
+        if isinstance(self.tube, ConTube):
+            margin = self.tube.q * self.tube.sigma(self.task, mean, members, tb)
+        elif self.tube is not None:
             radius = self.tube.q * self.tube.sigma(self.pred, mean, members, act_phys, tb.obs0)
         if self.tau is not None:
             out = self._trust_horizon_objective(plan_mean, act_n, tb, radius)
         else:
-            out = self.task.objective(plan_mean, act_n, tb, radius)
+            out = self.task.objective(plan_mean, act_n, tb, radius, margin)
         J = out["J"]
         if self.kind in ("mopo", "morel"):
             u = uncertainty(members, self.pred.wm.norm.obs_std)
             J = J + self.lam * u.mean(-1) if self.kind == "mopo" else J + float(self.v.get("kappa", 100.0)) * (u.amax(-1) > self.thr)
-        raw = self.task.objective(plan_mean, act_n, tb, None) if radius is not None else out
+        raw = self.task.objective(plan_mean, act_n, tb, None) if (radius is not None or margin is not None) else out
         return {"J_pess": J, "J_model": raw["J"], "cost_model": raw["cost"], "viol_model": raw["viol"],
-                "mean": plan_mean, "radius": radius}
+                "mean": plan_mean, "radius": radius, "margin": margin}
 
     def _trust_horizon_objective(self, mean, act_n, tb: TaskBatch, radius) -> dict:
         td = torch.as_tensor(self.task.task_dims, device=mean.device)
@@ -443,6 +480,12 @@ def run_open_loop(var: Variant, ts: TaskSet, sim: Simulator, states: list, pcfg:
         cov = coverage(np.nan_to_num(err), rad, td)["covered"].astype(float)
         out["covered"] = np.where(ok, cov, 0.0)
         out["radius"] = (rad / var.pred.wm.norm.obs_std)[..., td].mean((1, 2))
+    if ev["margin"] is not None:      # constraint-space margin: covered = no constraint under-predicted by more than it
+        ok = np.isfinite(true).all((1, 2))
+        t = torch.as_tensor(np.nan_to_num(true), dtype=ev["mean"].dtype, device=dev)[:, None]
+        g_err = (ts.task.constraints(t, tb) - ts.task.constraints(ev["mean"][:, :1], tb))[:, 0]
+        out["covered"] = np.where(ok, (g_err <= ev["margin"][:, 0] + 1e-6).flatten(1).all(1).cpu().numpy().astype(float), 0.0)
+        out["radius"] = ev["margin"][:, 0].mean((1, 2)).cpu().numpy()
     return out
 
 
@@ -460,7 +503,11 @@ def score_true(ts: TaskSet, tb: TaskBatch, act_n: torch.Tensor, true: np.ndarray
 
 def run_mpc(var: Variant, ts: TaskSet, sim: Simulator, states: list, pcfg: dict, meta: dict, seed: int,
             replan_every: int = 1) -> dict:
-    """Closed loop: re-plan from the true state every ``replan_every`` steps (shrinking horizon)."""
+    """Closed loop: re-plan from the true state every ``replan_every`` steps (shrinking horizon).
+
+    With ``warm_start`` in the planner config every re-plan starts from the rest of the previous
+    plan (spread ``warm_std``) and runs ``iters`` iterations; the first plan has no predecessor and
+    runs ``first_iters``.  Without it each re-plan is a cold start with ``iters`` iterations."""
     dev, H = ts.device, ts.H
     states = list(states)
     hist_o, hist_a = ts.ctx_obs.copy(), ts.ctx_act.copy()
@@ -470,11 +517,17 @@ def run_mpc(var: Variant, ts: TaskSet, sim: Simulator, states: list, pcfg: dict,
     alive = np.ones(ts.N, dtype=bool)
     lo, hi = _box(ts, meta, var.v.get("action_box", pcfg.get("action_box", "full")), dev)
     K = hist_o.shape[1]
+    warm, prev = bool(pcfg.get("warm_start", False)), None
     for t in range(0, H, replan_every):
         tb = TaskBatch(torch.as_tensor(ts.ref[:, t:], device=dev), torch.as_tensor(hist_o[:, -1], device=dev),
                        torch.as_tensor(a_prev, device=dev))
         ctx_o, ctx_a = torch.as_tensor(hist_o[:, -K:], device=dev), torch.as_tensor(hist_a[:, hist_a.shape[1] - (K - 1):], device=dev)
-        res = plan(var.objective(ts, ctx_o, ctx_a, tb), tb.a_prev, H - t, pcfg, seed + 7919 * (t + 1), lo, hi, pcfg.get("chunk"))
+        p_t = pcfg if (prev is not None or "first_iters" not in pcfg) else {**pcfg, "iters": int(pcfg["first_iters"])}
+        res = plan(var.objective(ts, ctx_o, ctx_a, tb), tb.a_prev, H - t, p_t, seed + 7919 * (t + 1), lo, hi, pcfg.get("chunk"),
+                   init_seq=prev)
+        if warm:
+            prev = res["actions"][:, replan_every:]
+            prev = prev if prev.shape[1] > 0 else None
         step_n = res["actions"][:, :replan_every].cpu().numpy()
         for k in range(step_n.shape[1]):
             a_phys = ts.d_act(step_n[:, k])
@@ -530,12 +583,13 @@ def calibration_rollouts(pred: Predictor, split: Split, H: int, dists: list[str]
 
 
 def calibrate_open_loop(cfg: dict, pred: Predictor, ds: Dataset, task: TrackTask, kinds: list[str],
-                        exclude_traj: np.ndarray | None = None) -> dict:
+                        exclude_traj: np.ndarray | None = None, ckinds: list[str] | None = None) -> dict:
     """Split-conformal tubes from the calibration split; coverage checked on the test split."""
     ccfg = cfg["plan"]["conformal"]
     alpha, H = float(ccfg["alpha"]), task.H
     dists = ccfg.get("calib_dist", ["train", "ood"])
-    need_members = "ens" in kinds
+    ckinds = list(ckinds or [])
+    need_members = "ens" in kinds or "ens" in ckinds
     max_traj = ccfg.get("max_calib_traj")
     cal = calibration_rollouts(pred, ds.splits["calib"], H, dists, need_members, max_traj, exclude_traj)
     tst = calibration_rollouts(pred, ds.splits["test"], H, ["train", "ood"], need_members)
@@ -548,7 +602,29 @@ def calibrate_open_loop(cfg: dict, pred: Predictor, ds: Dataset, task: TrackTask
                          "data.splits.calib, or lower plan.n_calib_tasks")
     base = horizon_scale(err[fit], alpha)
     td = task.task_dims
-    out = {"base": base, "alpha": alpha, "n_fit": int(fit.sum()), "n_cal": int((~fit).sum()), "tubes": {}}
+    out = {"base": base, "alpha": alpha, "n_fit": int(fit.sum()), "n_cal": int((~fit).sum()), "tubes": {}, "ctubes": {}}
+    if ckinds:      # the same split-conformal construction on the constraint functions (ConTube)
+        def g_parts(r):
+            tb = TaskBatch(r["mean"].new_zeros(len(r["true"]), H, len(task.track_dims)), r["obs0"].to(r["mean"].dtype),
+                           r["mean"].new_zeros(len(r["true"]), r["act"].shape[-1]))
+            t = torch.as_tensor(r["true"], dtype=r["mean"].dtype, device=r["mean"].device)[:, None]
+            return tb, (task.constraints(t, tb) - task.constraints(r["mean"], tb))[:, 0].cpu().numpy()
+        tb_c, gerr = g_parts(cal)
+        tb_t, gerr_t = g_parts(tst)
+        out["cbase"] = horizon_scale(gerr[fit], alpha, floor=1e-6)
+        for kind in ckinds:
+            ct = ConTube(kind, out["cbase"], 1.0, float(ccfg.get("floor", 0.1)))
+            sig = ct.sigma(task, cal["mean"], cal["members"], tb_c)[:, 0].cpu().numpy()
+            sig_t = ct.sigma(task, tst["mean"], tst["members"], tb_t)[:, 0].cpu().numpy()
+            sc, sc_t = constraint_scores(gerr, sig), constraint_scores(gerr_t, sig_t)
+            q = conformal_quantile(sc[~fit], alpha)
+            rec = {"q": q, "scores_cal": sc[~fit], "scores_test": sc_t, "test_dist": tst["dist"], "cal_dist": cal["dist"][~fit]}
+            for dname, dval in (("train", 0), ("ood", 1)):
+                m = tst["dist"] == dval
+                if m.any():
+                    rec[f"coverage_{dname}"] = float(np.mean(sc_t[m] <= q))
+                    rec[f"width_{dname}"] = float(np.mean(q * sig_t[m]))
+            out["ctubes"][kind] = rec
     err_t = np.abs(tst["mean"][:, 0].cpu().numpy() - tst["true"])
     for kind in kinds:
         tube = Tube(kind, base, 1.0, float(ccfg.get("floor", 0.1)))
@@ -738,7 +814,8 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
                 others.append(load_trained(cfg, mname, s, dev))
     ccfg = pc["conformal"]
     variants = pc["variants"]
-    tube_kinds = sorted({v["scale"] for v in variants.values() if v["kind"] == "conformal"})
+    tube_kinds = sorted({v["scale"] for v in variants.values() if v["kind"] == "conformal" and v.get("space") != "constraint"})
+    ckinds = sorted({v["scale"] for v in variants.values() if v["kind"] == "conformal" and v.get("space") == "constraint"})
     ref = train_reference(ds.splits["train"], wm.norm, int(ccfg.get("knn_ref", 4000))) if "knn" in tube_kinds else None
     pred = Predictor(wm, others, ref, int(pc.get("rollout_chunk", 16384)))
     sim = make_sim(cfg["sim"])
@@ -752,6 +829,7 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
         skipped = [n for n, v in variants.items() if v["kind"] in ("ens_mean", "mopo", "morel") or v.get("scale") == "ens"]
         variants = {n: v for n, v in variants.items() if n not in skipped}
         tube_kinds = [k for k in tube_kinds if k != "ens"]
+        ckinds = [k for k in ckinds if k != "ens"]
         print(f"[plan] no ensemble members available for {mname}: skipping {skipped}", flush=True)
     seed0 = int(pc.get("seed", 0)) * 1000 + seed
     t_start = time.time()
@@ -759,11 +837,14 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
                      "variants": {}}
 
     # 1. open-loop calibration on random programmes ------------------------------------------------
-    cal = (calibrate_open_loop(cfg, pred, ds, task, tube_kinds, cal_task_traj)
-           if (tube_kinds or pred.has_members) else {"tubes": {}})
+    cal = (calibrate_open_loop(cfg, pred, ds, task, tube_kinds, cal_task_traj, ckinds)
+           if (tube_kinds or ckinds or pred.has_members) else {"tubes": {}, "ctubes": {}})
     save_npz(out / "calibration.npz", base=cal.get("base", np.zeros(0)),
              **{f"{k}__{f}": v[f] for k, v in cal["tubes"].items() for f in ("scores_cal", "scores_test", "test_dist", "cal_dist")})
     summary["open_loop"] = {k: {f: v[f] for f in v if f.startswith(("q", "coverage", "width"))} for k, v in cal["tubes"].items()}
+    summary["open_loop_constraint"] = {k: {f: v[f] for f in v if f.startswith(("q", "coverage", "width"))}
+                                       for k, v in cal.get("ctubes", {}).items()}
+    viol_tol = float(pc["task"].get("viol_tol", 0.1))
     summary["calibration_sizes"] = {k: cal.get(k) for k in ("n_fit", "n_cal", "alpha")}
 
     def run(name: str, var: Variant, ts: TaskSet, tag: str, pcfg: dict | None = None) -> dict:
@@ -799,8 +880,12 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
             info["threshold"] = thr
             var = Variant(name, v, pred, task, thr=thr)
         elif v["kind"] == "conformal":
-            rec = cal["tubes"][v["scale"]]
-            base_tube = Tube(v["scale"], cal["base"], rec["q"], float(ccfg.get("floor", 0.1)))
+            if v.get("space") == "constraint":
+                rec = cal["ctubes"][v["scale"]]
+                base_tube = ConTube(v["scale"], cal["cbase"], rec["q"], float(ccfg.get("floor", 0.1)))
+            else:
+                rec = cal["tubes"][v["scale"]]
+                base_tube = Tube(v["scale"], cal["base"], rec["q"], float(ccfg.get("floor", 0.1)))
             mode = v.get("calib", "open")
             alpha, delta = float(ccfg["alpha"]), float(ccfg.get("delta", 0.1))
             if mode == "open":
@@ -830,16 +915,39 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
                 tube = base_tube.with_q(q)
             elif mode == "ltt":         # planner-in-the-loop calibration (covers the planner's reaction)
                 lambdas = np.array(v["lambdas"], dtype=float)
-                fails = []
-                for lam in lambdas:
-                    r = run(f"{name}@{lam:g}", Variant(name, v, pred, task, base_tube.with_q(rec["q"] * lam)), ts_cal, "calib")
-                    fails.append(int(np.sum(r["covered"] < 0.5)))
-                sel = ltt_select(lambdas, np.array(fails), ts_cal.N, alpha, delta)
-                info["ltt"] = {**sel, "failures": dict(zip([f"{x:g}" for x in lambdas], fails))}
+                alpha = float(v.get("alpha", alpha))        # a variant may target its own risk level
+                # candidates: every margin size, optionally crossed with action boxes (``boxes: [full, train]``)
+                cands = [(float(lam), b) for b in (v.get("boxes") or [None]) for lam in lambdas]
+                fails, costs = [], []
+                for lam, b in cands:
+                    vv = v if b is None else {**v, "action_box": b}
+                    r = run(f"{name}@{lam:g}" + ("" if b is None else f"@{b}"),
+                            Variant(name, vv, pred, task, base_tube.with_q(rec["q"] * lam)), ts_cal, "calib")
+                    if v.get("risk", "coverage") == "violation":   # certify the outcome itself: a true constraint violation
+                        fails.append(int(np.sum((r["viol_true"] > viol_tol) | (r["sim_fail"] > 0))))
+                    else:
+                        fails.append(int(np.sum(r["covered"] < 0.5)))
+                    costs.append(finite_mean(np.where(r["sim_fail"] > 0, np.nanmax(r["J_true"]), r["J_true"])))
+                labels = [f"{lam:g}" + ("" if b is None else f"@{b}") for lam, b in cands]
+                if v.get("select") == "bonferroni":      # any order, any knobs: pick the cheapest certified candidate
+                    cs = ltt_certify_set(np.array(fails), ts_cal.N, alpha, delta)
+                    ok = np.nonzero(cs["certified"])[0]
+                    best = int(ok[np.argmin(np.array(costs)[ok])]) if len(ok) else None
+                    sel = {"lambda": None if best is None else cands[best][0], "box": None if best is None else cands[best][1],
+                           "certified": [labels[i] for i in ok], "pvalues": dict(zip(labels, cs["pvalues"].tolist())),
+                           "n": ts_cal.N, "alpha": alpha, "delta": delta, "level": cs["level"]}
+                else:
+                    if v.get("boxes"):
+                        raise ValueError("a grid over action boxes has no order: use select: bonferroni")
+                    sel = {**ltt_select(lambdas, np.array(fails), ts_cal.N, alpha, delta), "box": None}
+                info["ltt"] = {**sel, "risk": v.get("risk", "coverage"), "failures": dict(zip(labels, fails)),
+                               "calib_cost": dict(zip(labels, costs))}
                 if sel["lambda"] is None:
                     info["status"] = "not certifiable on this grid / calibration size"
                     summary["variants"][name] = info
                     continue
+                if sel["box"] is not None:
+                    v = {**v, "action_box": sel["box"]}
                 tube = base_tube.with_q(rec["q"] * sel["lambda"])
             else:
                 raise ValueError(mode)

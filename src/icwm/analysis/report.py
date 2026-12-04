@@ -37,6 +37,7 @@ VARIANT_LABEL = {"none": "No pessimism", "box": "Training action box", "ens_mean
                  "cp_const": "Conformal tube, fixed width", "cp_ens": "Conformal tube, disagreement-scaled",
                  "cp_knn": "Conformal tube, distance-scaled", "cp_ens_weighted": "Weighted conformal tube", "cp_ens_horizon": "Conformal trust horizon",
                  "cp_ens_ltt": "Planner-in-the-loop tube (disagreement)", "cp_const_ltt": "Planner-in-the-loop tube (fixed)",
+                 "cs_ens": "Constraint margin, open-loop", "cs_sel": "Certified selection (margin $\\times$ box)",
                  "rs_none": "Programme shooting", "rs_cp_select": "Programme shooting + selection-adjusted tube"}
 CAT_LABEL = {"single": "single-step", "step": "sustained", "seq_train": "new sequence (in range)",
              "seq_ood": "new sequence (out of range)"}
@@ -429,13 +430,19 @@ def analyze_experiment(cfg: dict, n_boot: int, allow_partial: bool, light: bool 
 def write_sweep(sweep_name: str, variants: list[tuple[dict, dict]], out: Path, smoke: bool) -> None:
     """One table and one figure per sweep: key metrics of every model across the variants."""
     models = sorted({m for _, r in variants for m in r["cf"]}, key=lambda m: list(MODEL_LABEL).index(m) if m in MODEL_LABEL else 99)
+    def ours(r, m):      # the certified method: the selection if it was run, else the earlier tube
+        return "cs_sel" if "cs_sel" in r.get("plan", {}).get("models", {}).get(m, {}) else "cp_ens_ltt"
+
     metrics = [("Forecast", lambda r, m: r["cf"][m]["forecast"]),
                ("REE sustained", lambda r, m: r["cf"][m].get("step", {}).get("ree")),
                ("CF out of range", lambda r, m: r["cf"][m].get("seq_ood", {}).get("cf")),
                ("Regret", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("none", {}).get("regret")),
                ("Viol.", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("none", {}).get("viol")),
-               ("Regret (tube)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("cp_ens_ltt", {}).get("regret")),
-               ("Coverage (tube)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("cp_ens_ltt", {}).get("plan_coverage"))]
+               ("Opt.", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("none", {}).get("opt")),
+               ("Regret (box)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("box", {}).get("regret")),
+               ("Viol. (box)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("box", {}).get("viol")),
+               ("Regret (cert.)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("regret")),
+               ("Viol. (cert.)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("viol"))]
 
     def get(fn, r, m):
         try:

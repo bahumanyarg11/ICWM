@@ -5,11 +5,10 @@ stages: [gen, train, eval, tasks, oracle, plan]
 only_models: [linear, mlp_ms, pe_mlp, transformer, fno]
 train: {seeds: [0, 1, 2]}
 plan:
-  variants:
-    none:       {kind: none}
-    cp_ens_ltt: {kind: conformal, scale: ens, calib: ltt, lambdas: [0.5, 1, 2, 4, 8]}
+  only_variants: [none, box, cs_sel]     # the base config's other variants are not run here
   mpc: {variants: []}
 variants:
   - {name: p64x4, set: {plan.planner.population: 64, plan.planner.iters: 4, plan.planner.elites: 8}}
-  - {name: p384x12, set: {}}
-  - {name: p1024x24, set: {plan.planner.population: 1024, plan.planner.iters: 24, plan.planner.elites: 100}}
+  - {name: p384x12, set: {plan.planner.iters: 12}}       # the budget first configured (convergence not checked)
+  - {name: p384x30, set: {}}
+  - {name: p1024x60, set: {plan.planner.population: 1024, plan.planner.iters: 60, plan.planner.elites: 100}}
