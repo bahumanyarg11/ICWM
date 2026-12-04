@@ -83,7 +83,7 @@ def train_model(cfg: dict, mname: str, seed: int) -> Path:
     norm = Normalizer.fit(train, ds.meta, float(tcfg.get("profile_std_floor", 0.0)))   # training split only
     K, L = int(tcfg["context"]), int(tcfg["window"])
     pools = [(train.obs, train.act)]
-    n_branch_seq = 0
+    n_branch_seq, prefix = 0, 0
     if tcfg.get("use_branches"):
         prefix = min(int(cfg["data"]["branch"].get("min_t", 0)), L)
         b_obs, b_act = branch_sequences(train, prefix)
@@ -102,8 +102,10 @@ def train_model(cfg: dict, mname: str, seed: int) -> Path:
 
     if net.closed_form:
         t0 = time.time()
+        extra = [(torch.as_tensor(norm.n_obs(o), device=device), torch.as_tensor(norm.n_act(a), device=device), prefix)
+                 for o, a in pools[1:] if len(o)]          # counterfactual branches, if train.use_branches
         logs = net.fit(torch.as_tensor(norm.n_obs(train.obs), device=device),
-                       torch.as_tensor(norm.n_act(train.act), device=device))
+                       torch.as_tensor(norm.n_act(train.act), device=device), extra)
         val = rollout_nrmse(wm, vw, norm.obs_std)
         wm.save(mdir / "best.pt", step=0, val=val)
         write_json(mdir / "DONE.json", {**common, **logs, "best_val": val, "steps": 0, "train_seconds": time.time() - t0})

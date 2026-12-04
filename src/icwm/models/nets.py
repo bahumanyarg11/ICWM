@@ -38,7 +38,7 @@ class Persistence(Net):
     relative effect error is 1 by construction: the reference a model must beat."""
     closed_form = True
 
-    def fit(self, obs, act):
+    def fit(self, obs, act, extra=None):
         return {}
 
     def rollout(self, obs_ctx, act_ctx, act_fut):
@@ -66,19 +66,24 @@ class LinearDMDc(Net):
         return torch.cat([obs_hist.reshape(B, -1), act_hist.reshape(B, -1),
                           torch.ones(B, 1, dtype=obs_hist.dtype, device=obs_hist.device)], -1)
 
-    def fit(self, obs: torch.Tensor, act: torch.Tensor) -> dict:
-        """obs [N, T+1, D], act [N, T, A] (normalised, any device)."""
+    def fit(self, obs: torch.Tensor, act: torch.Tensor, extra=None) -> dict:
+        """obs [N, T+1, D], act [N, T, A] (normalised, any device).
+
+        ``extra`` is a list of further pools ``(obs, act, first)``: transitions ``t >= first`` of each
+        are added to the regression.  It carries the counterfactual branches (``train.use_branches``);
+        ``first`` skips the stitched history, whose transitions are already in the base pool.
+        """
         d = self.delays
-        obs, act = obs.double(), act.double()
-        T = act.shape[1]
         X, Y = [], []
-        for t in range(d - 1, T):
-            X.append(self._features(obs[:, t - d + 1:t + 1], act[:, t - d + 1:t + 1]))
-            Y.append(obs[:, t + 1] - obs[:, t])
+        for o, a, first in [(obs, act, 0)] + list(extra or []):
+            o, a = o.double(), a.double()
+            for t in range(max(d - 1, int(first)), a.shape[1]):
+                X.append(self._features(o[:, t - d + 1:t + 1], a[:, t - d + 1:t + 1]))
+                Y.append(o[:, t + 1] - o[:, t])
         X, Y = torch.cat(X), torch.cat(Y)
         G = X.T @ X + self.ridge * len(X) * torch.eye(X.shape[1], dtype=X.dtype, device=X.device)
         self.W.copy_(torch.linalg.solve(G, X.T @ Y))
-        return {"train_mse": float(((X @ self.W - Y) ** 2).mean())}
+        return {"train_mse": float(((X @ self.W - Y) ** 2).mean()), "n_fit_rows": len(X)}
 
     def rollout(self, obs_ctx, act_ctx, act_fut):
         d = self.delays

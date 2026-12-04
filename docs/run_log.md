@@ -191,6 +191,22 @@ To do on the clusters (nothing from v1 is reused; new paths are created automati
 
 ---
 
+### 9.4 Linear row of `reactor_cf_training__with_branches` is not a result — small re-run needed (4 Dec 2026)
+
+The closed-form fit of the linear (DMDc) model ignored `train.use_branches`, so in the `with_branches`
+variant it was fitted on exactly the same data as `base_same_traj`: the two Linear rows of
+`tab_sweep_reactor_cf_training.tex` are identical to every digit. The "no effect of counterfactual training"
+finding therefore rests on 4 architectures (MLP, PE-MLP, Transformer, TNO), not 5. Fixed in the code: the
+linear fit now adds the branch transitions (history steps of the stitched sequences are skipped, they are
+already in the base pool); `DONE.json` records `n_fit_rows`. Nothing else is affected: this is the only
+config that sets `use_branches: true`, and the neural models always used the branch pool.
+
+The model key does not change, so the stale outputs must be removed by hand before re-running (3 seeds):
+1. `rm -r $ICWM_ROOT/models/reactor_v1/linear-e98f7fea7c $ICWM_ROOT/eval/reactor_v1/linear-e98f7fea7c`
+2. `rm -r $ICWM_ROOT/exp/reactor_cf_training__with_branches/plan/linear` (only the linear plans of this variant)
+3. Re-run `train`, `eval`, `plan` for `configs/sweeps/reactor_cf_training.yaml` (everything else is skipped as done), then `analyze`.
+4. Check: `n_fit_rows` in the new `DONE.json` is larger than `n_train_traj * 160`, and the two Linear rows differ.
+
 ## 10. Live Slurm Job Tracker (Last updated: 2026-12-03 16:12 CST)
 
 **Compute used so far:** ~85 GH200 GPU-h total (`2,020` GH200 GPU-h remaining on `bgeh-dtai-gh`). **All Delta CPU stages (`gen`, `tasks`, `oracle`) are 100% complete across all 11 configs; 4 configs (`reactor/main`, `reactor_calibration`, `reactor_horizon`, `reactor_cf_training`) are now 100% complete across every stage.**

@@ -176,3 +176,28 @@ def test_transformer_cache_matches_full_forward_and_sliding_fallback():
             want.append(nxt)
             o_hist = torch.cat([o_hist, nxt[:, None]], 1)
         torch.testing.assert_close(got, torch.stack(want, 1), atol=1e-4, rtol=1e-4)
+
+
+def test_closed_form_linear_fit_uses_the_extra_branch_pool():
+    """A linear model fitted with ``train.use_branches`` must see the branch transitions, and only
+    those after the stitched history (which the base pool already contains)."""
+    from icwm.models.nets import LinearDMDc
+    g = torch.Generator().manual_seed(0)
+    Dm, Am, pre, Hh = 3, 2, 4, 6
+    A1, B1 = torch.randn(Dm, Dm, generator=g) * 0.1, torch.randn(Am, Dm, generator=g)
+
+    def roll(n, T, Bm, lo, hi):
+        a = torch.rand(n, T, Am, generator=g) * (hi - lo) + lo
+        o = [torch.randn(n, Dm, generator=g)]
+        for t in range(T):
+            o.append(o[-1] + o[-1] @ A1 + a[:, t] @ Bm)
+        return torch.stack(o, 1), a
+
+    obs, act = roll(40, 12, B1, -1, 1)                       # base data: actions in [-1, 1]
+    b_obs, b_act = roll(40, pre + Hh, 3.0 * B1, 2, 3)        # branches: other actions, other response
+    plain, both = LinearDMDc(Dm, Am, ridge=1e-10), LinearDMDc(Dm, Am, ridge=1e-10)
+    lp = plain.fit(obs, act)
+    lb = both.fit(obs, act, [(b_obs, b_act, pre)])
+    assert lb["n_fit_rows"] == lp["n_fit_rows"] + 40 * Hh     # history steps of the branch pool are skipped
+    assert not torch.allclose(plain.W, both.W, atol=1e-3)
+    assert lp["train_mse"] < 1e-12 < lb["train_mse"]          # one linear map cannot fit both responses

@@ -174,3 +174,19 @@ def test_models_are_shared_between_variants_that_do_not_change_training(toy_cfg)
     b["train"]["max_train_traj"] = 10               # training change
     assert paths.model_dir(a, "pe_mlp", 0) != paths.model_dir(b, "pe_mlp", 0)
     assert len(all_units([a, b], "gen")) == len(all_units([a], "gen"))      # same dataset listed once
+
+
+def test_linear_model_trained_with_branches_differs_and_is_keyed_separately(toy_cfg):
+    """``train.use_branches`` must reach the closed-form fit: more rows, a separate model directory."""
+    from icwm.models.train import train_info
+    toy_cfg["only_models"] = ["linear"]
+    toy_cfg["train"]["seeds"] = [0]
+    with_b = copy.deepcopy(toy_cfg)
+    with_b["train"]["use_branches"] = True
+    run_stage(toy_cfg, "gen")
+    run_stage(toy_cfg, "train")
+    run_stage(with_b, "train")
+    a, b = train_info(toy_cfg, "linear", 0), train_info(with_b, "linear", 0)
+    assert paths.model_dir(toy_cfg, "linear", 0) != paths.model_dir(with_b, "linear", 0)
+    n_branch = b["n_train_transitions"] - a["n_train_transitions"]
+    assert n_branch > 0 and b["n_fit_rows"] == a["n_fit_rows"] + n_branch
