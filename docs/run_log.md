@@ -261,9 +261,9 @@ Executed Step 1 (`scripts/planner_convergence.py`, 60 test tasks, seed 0, vs. ex
   - Submitted new 40-iter Reactor `oracle` jobs on Delta CPU (`reactor/main` `24955786` → `reactor_horizon` `24955792` & `reactor_partial_obs` `24955794`).
   - Also completed Bahumanya's `04fc6f9` `LinearDMDc` `with_branches` `train`+`eval` (3 seeds verified `n_fit_rows = 800,000 > 640,000`, `best_val = 0.06090`, `pytest tests/test_models.py` 27/27 passed).
 
-## 10. Live Slurm Job Tracker (Last updated: 2026-12-04 03:23 CST)
+## 10. Live Slurm Job Tracker (Last updated: 2026-12-04 07:58 CST)
 
-**Compute used so far:** ~90 GH200 GPU-h total (`2,020` GH200 GPU-h remaining on `bgeh-dtai-gh`). **All unaffected `train`/`eval`/`search` remain valid and keep running; all old `plan` jobs cancelled and archived pending 40-iter oracles.**
+**Compute used so far:** ~90 GH200 GPU-h total (`2,020` GH200 GPU-h remaining on `bgeh-dtai-gh`). **`reactor/main` 40-iter `oracle` (`24955786`) completed 25/25 with zero errors; 6 new `20e0db8` Reactor `plan` jobs are now queued on DeltaAI.**
 
 ### `torax_v2` Verification Summary (End-to-end verified `gen` → `tasks` → `oracle` → `train` → `eval` → `plan`)
 - **`torax_v2` dataset:** `200/200` shards, **5,000 trajectories**, **18,334 branches**, 157 retries (3.14%), 0 dropped, `profiles=['T_e', 'T_i', 'iota', 'n_e']`. `tasks` (`1/1`) and `oracle` (`4/4`) complete.
@@ -279,18 +279,18 @@ Executed Step 1 (`scripts/planner_convergence.py`, 60 test tasks, seed 0, vs. ex
 
 | Domain | Stage | Cluster | Job ID | Units / Tasks | Status |
 |---|---|---|---|---|---|
-| `reactor/main` | `gen`/`train`/`eval`/`tasks`/`search` DONE; `oracle` (40-iter) | Delta (`cpu`) | `24955786` (`oracle`) | 25 units (`iters=40`) | **PENDING** (Priority) |
-| `sweeps/reactor_horizon` | `oracle` (40-iter) | Delta (`cpu`) | `24955792` | `afterok:24955786` | **PENDING** (Dependency) |
-| `sweeps/reactor_partial_obs` | `oracle` (40-iter) + `train` → `eval` | Delta + DeltaAI | `24955794`; `3709029` (14/16) → `032` | `train` 14 running, 1 left | **RUNNING** |
-| `sweeps/reactor_cf_training` | `train`/`eval` DONE (incl. fixed `LinearDMDc`) | Delta DONE | `n_fit_rows=800k` verified | Ready for new `plan` after `24955786` | **WAITING ON ORACLE** |
-| `sweeps/reactor_data_size` | `train`+`eval` (`60/60`) DONE | DeltaAI DONE | `3695026`+`027` DONE | Ready for new `plan` after `24955786` | **WAITING ON ORACLE** |
-| `sweeps/reactor_calibration` | `train`+`eval` DONE | DeltaAI DONE | — | Ready for new `plan` after `24955786` | **WAITING ON ORACLE** |
-| `sweeps/reactor_planner_budget` | `train`+`eval` DONE | DeltaAI DONE | — | Priority #1 for new `plan` after `24955786` | **WAITING ON ORACLE** |
-| `sweeps/reactor_model_size` | `train` → `eval` | DeltaAI (`ghx4`) | `3709038` → `039` | 39 / 39 (new `plan` after `24955786`) | **PENDING** (Priority) |
+| `reactor/main` | `gen`/`train`/`eval`/`tasks`/`search`/`oracle`(40) DONE; `plan` | DeltaAI (`ghx4`) | `3724117` (`plan`) | 40 units / 16 tasks (`20e0db8`) | **PENDING** (Priority) |
+| `sweeps/reactor_planner_budget` | `plan` (new `20e0db8` grid) | DeltaAI (`ghx4`) | `3724118` | 90 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
+| `sweeps/reactor_cf_training` | `train`/`eval` DONE (incl. fixed `LinearDMDc`); `plan` | DeltaAI (`ghx4`) | `3724119` | 45 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
+| `sweeps/reactor_data_size` | `train`+`eval` (`60/60`) DONE; `plan` | DeltaAI (`ghx4`) | `3724120` | 60 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
+| `sweeps/reactor_calibration` | `plan` (new `20e0db8` `cs_sel`) | DeltaAI (`ghx4`) | `3724121` | 105 units / 16 tasks | **PENDING** (Priority) |
+| `sweeps/reactor_model_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3709038` (4/16) → `039` + `3724122` | `plan` wired `afterok:3709038` | **PENDING** |
+| `sweeps/reactor_horizon` | `oracle` (40-iter, unblocked) → `plan` | Delta (`cpu`) | `24955792` (`oracle`) | Submit `plan` once `24955792` finishes | **PENDING** (Priority) |
+| `sweeps/reactor_partial_obs` | `train` DONE (`3709029`); `eval` + `oracle`(40) → `plan` | Delta + DeltaAI | `3709032` (`eval`); `24955794` (`oracle`) | `train 16/16` DONE; submit `plan` after `24955794` | **PENDING** (Priority) |
 | `torax/main` (**`torax_v2`**) | `gen`/`tasks`/`oracle` DONE; `train` → `eval` | Delta DONE; DeltaAI | `3716365` → `3716366` | 50 train / 50 eval (`plan` after conv. check!) | **PENDING** (Priority) |
 | `sweeps/torax_data_size` (**`v2`**) | `train` → `eval` | DeltaAI (`ghx4`) | `3716367` → `3716368` | `afterok:3716365` (`plan` after conv. check) | **PENDING** (Dependency) |
 | `sweeps/torax_planner_budget` (**`v2`**) | `plan` | DeltaAI (`ghx4`) | *submit after `torax_v2` conv. check* | — | **WAITING ON `v2`** |
 
 ### Next automatic steps (managed by hourly monitor)
-1. Once `reactor/main` 40-iter `oracle` (`24955786`) completes on Delta, automatically submit the new `20e0db8` `plan` jobs on DeltaAI (`reactor/main` + `reactor_planner_budget` first, then the remaining Reactor sweeps).
-2. Once `torax_v2` `train` (`3716365`) completes on DeltaAI, automatically run `scripts/planner_convergence.py -c configs/torax/main.yaml -m pe_mlp` (Step 1 for TORAX), submit `torax/main` `search` on Delta, and submit `torax_v2` `plan` jobs once TORAX `iters` is confirmed converged.
+1. Once `reactor_horizon` (`24955792`) and `reactor_partial_obs` (`24955794`) 40-iter oracles complete on Delta, automatically submit their new `20e0db8` `plan` jobs on DeltaAI.
+2. Once `torax_v2` `train` (`3716365`) completes on DeltaAI, automatically run `scripts/planner_convergence.py -c configs/torax/main.yaml -m pe_mlp`, submit `torax/main` `search` on Delta, and submit `torax_v2` `plan` jobs once TORAX `iters` is confirmed converged.
