@@ -242,6 +242,31 @@ model.** The local runs were stopped when the laptop ran out of memory and disk.
 the expected outcome is that zero margin already certifies; the method earns its place where models are
 genuinely exploited (linear, TNO, small data, partial observation, TORAX).
 
+**D-32. TORAX plans are searched coarse-to-fine, down to one action per step (5 Dec 2026).** The convergence
+check on the trained `torax_v2` models (run log 9.7) is flat after 30 iterations but flat at the wrong level: the
+models give the reference programme a median objective of 0.006-0.007 and the planner's own plan 0.09-0.11 at 30
+iterations and 0.075-0.09 at 60. The models rate a plan they were shown about 13 times better than anything the
+planner can find. The reason is the plan class, not the iteration count: the TORAX targets are produced by
+programmes that ramp every step with segment boundaries at arbitrary steps (`TORAXSim.sample_programme`), and
+the planner held each action for 4 steps. No amount of search over 4-step holds reaches such a target. Left
+alone, every accurate TORAX model would carry a regret floor of about 0.1 that is `Opt`, not model error: the
+reactor mistake (D-30) in a milder form. The reactor is not affected: there the oracle is the same planner with
+the same 3-step holds run in the simulator, so the plan class of the reference and of the model-based planner
+coincide.
+
+Fix: `plan.planner.refine`, a list of stages run after the main search, each started from the best plan so far
+at a finer `action_repeat` (`planner.plan`). TORAX: 20 iterations at 4-step holds, 20 at 2, 40 at 1
+(`min_std` 0.005 so the last stage can settle). Each stage evaluates the plan it starts from, so the objective
+never rises; closed-loop re-plans, which start from the previous fine plan, run once at the finest resolution.
+A cold search at one action per step was rejected: 100 dimensions from a flat start converges slower than
+coarse-to-fine at equal cost. On a stand-in with the TORAX dimensions (20 steps, 5 actuators, targets from
+ramp-and-hold programmes, tracking tolerance set so that 4-step holds sit 13 times above the reference plan, as
+measured) the 20+20+40 schedule ends within 10 % of the reference plan's objective, with plans as smooth as the
+reference (step-to-step RMS 0.085 vs 0.089); 4-step holds stay at 13 times after 60 iterations. **The stand-in
+is not a TORAX model: the check that counts is `scripts/planner_convergence.py` on the trained models**, which
+now compares against reference-programme oracles and states the acceptance rule. `sweeps/torax_planner_budget`
+keeps the hold-only budgets as the evidence. Cost: 80 instead of 30 iterations per plan.
+
 ## Engineering
 
 **D-31. Models are stored under a hash of everything that affects training**, experiments under their name.

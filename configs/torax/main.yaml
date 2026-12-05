@@ -101,8 +101,13 @@ plan:
       - {name: greenwald, expr: {f_GW: 1.0}, max: 0.85, scale: 0.05}    # density limit
       - {name: q_min,     expr: {q_min: 1.0}, min: 2.0, scale: 0.1}     # hybrid-scenario safety factor
       - {name: li3,       expr: {li3: 1.0}, max: 0.90, scale: 0.05}     # internal inductance (vertical stability)
-  # 30 iterations is provisional (the reactor needed it, D-30): confirm with scripts/planner_convergence.py on a trained model
-  planner: {method: cem, population: 384, iters: 30, elites: 40, action_repeat: 4, init_std: 0.4, action_box: full}
+  # Coarse-to-fine (D-32): the targets come from programmes that change every step, so a plan that holds each
+  # action for 4 steps cannot reach them however long it is searched (model objective ~13x the reference plan's).
+  # 20 iterations at 4-step holds find the basin, then 20 at 2 steps and 40 at 1 step remove the hold error.
+  # Check with scripts/planner_convergence.py: the 1x row must be close to the model's objective at the oracle's plan.
+  planner:
+    {method: cem, population: 384, iters: 20, elites: 40, action_repeat: 4, init_std: 0.4, min_std: 0.005, action_box: full,
+     refine: [{action_repeat: 2, iters: 20, std: 0.15}, {action_repeat: 1, iters: 40, std: 0.15}]}
   # the hidden reference programme attains zero tracking error, so it is the oracle (no search needed)
   oracle:  {method: reference, chunk: 25}
   conformal: {alpha: 0.1, delta: 0.1, calib_dist: [train, ood], floor: 0.1, knn_ref: 4000}

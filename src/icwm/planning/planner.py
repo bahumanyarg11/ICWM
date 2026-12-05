@@ -30,7 +30,29 @@ def plan(objective: Callable[[torch.Tensor], torch.Tensor], init: torch.Tensor, 
     is then ``warm_std``).  Returns the best sequence ever
     evaluated per instance (``actions[N, H, A]``), its objective and the number of
     objective evaluations per instance.
+
+    ``refine``: a list of ``{action_repeat, iters, std}`` stages run after the main search, each
+    started from the best sequence so far with spread ``std`` at a finer ``action_repeat``
+    (coarse-to-fine).  The coarse search finds the basin cheaply in few dimensions; the fine
+    stages remove the error of holding each action for several steps, which no amount of
+    coarse search can (D-32).  Every stage evaluates its starting sequence, so the objective never
+    increases.  A warm-started search (``init_seq``) runs once, at the finest resolution.
     """
+    refine = list(pcfg.get("refine") or [])
+    if refine and pcfg.get("method", "cem") != "random":
+        base = {k: v for k, v in pcfg.items() if k != "refine"}
+        reps = [int(base.get("action_repeat", 1))] + [int(r["action_repeat"]) for r in refine]
+        if any(b >= a or a % b for a, b in zip(reps, reps[1:])):
+            raise ValueError(f"planner.refine: each action_repeat must divide the one before it, got {reps}")
+        if init_seq is not None:                            # warm start: the given plan is already fine-grained
+            return plan(objective, init, H, {**base, "action_repeat": reps[-1]}, seed, lo, hi, chunk, init_seq)
+        res = plan(objective, init, H, base, seed, lo, hi, chunk)
+        for k, r in enumerate(refine):
+            stage = {**base, "action_repeat": int(r["action_repeat"]), "iters": int(r["iters"]),
+                     "warm_std": float(r.get("std", 0.1))}
+            nxt = plan(objective, init, H, stage, seed + 104729 * (k + 1), lo, hi, chunk, res["actions"])
+            res = {"actions": nxt["actions"], "J": nxt["J"], "n_eval": res["n_eval"] + nxt["n_eval"]}
+        return res
     N, A = init.shape
     dev, dtype = init.device, init.dtype
     method = pcfg.get("method", "cem")

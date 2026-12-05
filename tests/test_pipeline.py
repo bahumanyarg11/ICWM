@@ -236,3 +236,26 @@ def test_warm_started_search_starts_from_the_given_sequence():
     cold = plan(obj, torch.zeros(1, 1), 6, pc, seed=0)
     warm = plan(obj, torch.zeros(1, 1), 6, pc, seed=0, init_seq=target)
     assert float(warm["J"]) < 1e-9 < float(cold["J"])                # the warm start is evaluated as given
+
+
+def test_refinement_reaches_plans_that_coarse_holds_cannot():
+    """A target made by a per-step ramp is outside the 4-step-hold class: only the refined search reaches it (D-32)."""
+    from icwm.planning.planner import plan
+    target = torch.linspace(-0.8, 0.8, 12)[None, :, None]            # [1, H, 1], changes every step
+    obj = lambda a: ((a - target[:, None]) ** 2).mean((-1, -2))      # noqa: E731
+    pc = {"method": "cem", "population": 64, "iters": 15, "elites": 8, "action_repeat": 4, "init_std": 0.5, "min_std": 0.005}
+    coarse = plan(obj, torch.zeros(1, 1), 12, {**pc, "iters": 60}, seed=0)
+    fine = plan(obj, torch.zeros(1, 1), 12, {**pc, "refine": [{"action_repeat": 2, "iters": 15, "std": 0.15},
+                                                              {"action_repeat": 1, "iters": 30, "std": 0.15}]}, seed=0)
+    floor = float(((target - target.reshape(1, 3, 4, 1).mean(2, keepdim=True).repeat_interleave(4, 2).reshape(1, 12, 1)) ** 2).mean())
+    assert float(coarse["J"]) >= floor - 1e-9                        # the best 4-step-hold plan, however long the search
+    assert float(fine["J"]) < 0.1 * floor and fine["n_eval"] == 64 * 60
+    # every stage evaluates the plan it starts from, so refining can only lower the objective
+    one = plan(obj, torch.zeros(1, 1), 12, pc, seed=0)
+    assert float(plan(obj, torch.zeros(1, 1), 12, {**pc, "refine": [{"action_repeat": 1, "iters": 1}]}, seed=0)["J"]) <= float(one["J"])
+    # a warm start is searched once, at the finest resolution, and is evaluated as given
+    warm = plan(obj, torch.zeros(1, 1), 12, {**pc, "iters": 1, "warm_std": 0.01, "refine": [{"action_repeat": 1, "iters": 9}]},
+                seed=0, init_seq=target)
+    assert float(warm["J"]) < 1e-9 and warm["n_eval"] == 64
+    with pytest.raises(ValueError, match="must divide"):
+        plan(obj, torch.zeros(1, 1), 12, {**pc, "refine": [{"action_repeat": 3, "iters": 1}]}, seed=0)

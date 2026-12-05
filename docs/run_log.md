@@ -281,6 +281,35 @@ Executed Step 1 (`scripts/planner_convergence.py`, 60 test tasks, seed 0, `popul
   - Submitted `torax/main` (`v2`) `search` on Delta CPU (`24997635`, 15 units / 15 array tasks).
   - Submitted all 3 `torax_v2` `plan` jobs on DeltaAI: `torax/main` (`3726979`, `afterok:3716365`, 6h limit), `sweeps/torax_planner_budget` (`3726981`, `afterok:3716365`, 4h limit), and `sweeps/torax_data_size` (`3726983`, `afterok:3716367`, 4h limit).
 
+### 9.8 TORAX planner: 9.7 is not converged; coarse-to-fine search; plan jobs to resubmit (5 Dec 2026)
+
+**Cancel the three pending TORAX `plan` jobs (`3726979`, `3726981`, `3726983`) before they start.** Reason
+(`docs/decisions.md` D-32): in the 9.7 table the curve is flat, but the models give the reference programme a
+median objective of ~0.007 and the planner's plan ~0.09-0.11. The gap is not a "small residual": it is 13x, it
+does not close with iterations, and it would appear as `Opt` (a regret floor of ~0.1) for every accurate model.
+Cause: targets come from programmes that change every step; the planner held each action for 4 steps.
+
+Changed (91 tests pass locally; not yet run on a trained TORAX model):
+- `plan.planner.refine` (coarse-to-fine). `configs/torax/main.yaml`: 20 iterations at 4-step holds, then 20 at
+  2-step, then 40 at 1-step, `min_std: 0.005`. Reactor configs are untouched; running reactor jobs are unaffected.
+- `sweeps/torax_planner_budget` variants are now `p64x4`, `hold4x12`, `hold4x30`, `hold4x60`, `c2f_half`, `c2f`
+  (default), `c2f_x2` (7 variants, 105 units).
+- `scripts/planner_convergence.py` compares against the reference programme without local edits, and with a
+  refinement schedule prints: main stage alone at the same total budget (`hold4x80`), then the schedule at 0.5x, 1x, 2x.
+
+Steps:
+1. `git pull`, then on one GPU (minutes each):
+   `python scripts/planner_convergence.py -c configs/torax/main.yaml -m mlp_ms`, and `-m transformer`, `-m pe_mlp`.
+2. Accept the configured schedule if, on the `full` box, for `mlp_ms` and `transformer`:
+   (a) "model predicts violation" ~0; (b) the `1x` median is within ~1.5x of the median at the oracle's plan;
+   (c) `2x` lowers the median by less than ~20 %.
+   If (b) or (c) fails but the `2x` row passes (b): use the `2x` schedule as the default (`iters: 40`, refine
+   `40` and `80`), no further check needed. If even `2x` is more than ~3x above the oracle's plan, stop and post
+   the three tables on the PR. (`pe_mlp`: judge by the median; its mean at the reference plan is dominated by a few tasks.)
+3. Resubmit the three TORAX `plan` jobs with ~3x the previous time limits (80 iterations instead of 30).
+   TORAX `train`, `eval`, `oracle` (reference programmes) and `search` (`24997635`) are unaffected.
+4. Paste the three tables under this section. In `tab_planning`, `Opt` for `none` should be ~0, not ~0.1.
+
 ## 10. Live Slurm Job Tracker (Last updated: 2026-12-04 20:35 CST)
 
 **Compute used so far:** ~95 GH200 GPU-h total (`~2,015` GH200 GPU-h remaining on `bgeh-dtai-gh`). **Every single remaining stage across all 11 configs (2 main + 9 sweeps) is now submitted and wired in Slurm!** Both Reactor and TORAX `v2` real-model planner convergence checks (`iters=30`) are complete and confirmed.
