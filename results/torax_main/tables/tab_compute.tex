@@ -6,16 +6,16 @@
 \toprule
 Model & Train [s] & Val nRMSE & Acausal ratio & Rank $\rho$ & Top-1 \\
 \midrule
-Persistence & 0.118 & 0.736 & 0 & 0 {\scriptsize[0, 0]} & 0.0064 {\scriptsize[0.0024, 0.011]} \\
-Linear (DMDc) & 0.309 & 0.31 & 0 & 0.86 {\scriptsize[0.85, 0.87]} & 0.81 {\scriptsize[0.79, 0.83]} \\
-MLP (multi-step) & 270 & 0.167 & 0 & 0.92 {\scriptsize[0.91, 0.93]} & 0.94 {\scriptsize[0.93, 0.95]} \\
-Deep Koopman & 220 & 0.17 & 0 & 0.9 {\scriptsize[0.89, 0.91]} & 0.92 {\scriptsize[0.91, 0.94]} \\
-Prob. ensemble MLP & 121 & 0.257 & 0 & 0.84 {\scriptsize[0.79, 0.87]} & 0.84 {\scriptsize[0.76, 0.89]} \\
-Prob. ensemble GRU & 963 & 0.168 & 0 & 0.9 {\scriptsize[0.89, 0.91]} & 0.92 {\scriptsize[0.9, 0.93]} \\
-RSSM (Dreamer) & 2.5e+03 & 0.166 & 0 & 0.96 {\scriptsize[0.95, 0.96]} & 0.96 {\scriptsize[0.95, 0.97]} \\
-Transformer & 317 & 0.227 & 0 & 0.8 {\scriptsize[0.77, 0.83]} & 0.83 {\scriptsize[0.81, 0.86]} \\
-Neural operator (time) & 228 & 0.217 & 0.092 & 0.74 {\scriptsize[0.71, 0.77]} & 0.78 {\scriptsize[0.77, 0.8]} \\
-Neural operator (space) & 771 & 0.167 & 0 & 0.9 {\scriptsize[0.89, 0.91]} & 0.9 {\scriptsize[0.86, 0.93]} \\
+Persistence & 0.472 & 0.716 & 0 & 0 {\scriptsize[0, 0]} & 0.0064 {\scriptsize[0.0024, 0.011]} \\
+Linear (DMDc) & 0.581 & 0.259 & 0 & 0.86 {\scriptsize[0.85, 0.87]} & 0.81 {\scriptsize[0.79, 0.83]} \\
+MLP (multi-step) & 259 & 0.0232 & 0 & 0.91 {\scriptsize[0.9, 0.91]} & 0.93 {\scriptsize[0.91, 0.94]} \\
+Deep Koopman & 221 & 0.0226 & 0 & 0.93 {\scriptsize[0.92, 0.93]} & 0.95 {\scriptsize[0.94, 0.96]} \\
+Prob. ensemble MLP & 122 & 0.0231 & 0 & 0.83 {\scriptsize[0.81, 0.85]} & 0.81 {\scriptsize[0.77, 0.84]} \\
+Prob. ensemble GRU & 894 & 0.0215 & 0 & 0.92 {\scriptsize[0.92, 0.93]} & 0.94 {\scriptsize[0.92, 0.95]} \\
+RSSM (Dreamer) & 2.53e+03 & 0.018 & 0 & 0.96 {\scriptsize[0.96, 0.96]} & 0.97 {\scriptsize[0.96, 0.98]} \\
+Transformer & 288 & 0.0197 & 0 & 0.9 {\scriptsize[0.89, 0.91]} & 0.93 {\scriptsize[0.92, 0.95]} \\
+Neural operator (time) & 228 & 0.037 & 0.048 & 0.85 {\scriptsize[0.83, 0.86]} & 0.9 {\scriptsize[0.88, 0.91]} \\
+Neural operator (space) & 777 & 0.0239 & 0 & 0.93 {\scriptsize[0.92, 0.93]} & 0.94 {\scriptsize[0.93, 0.95]} \\
 \bottomrule
 \end{tabular}
 \end{table}

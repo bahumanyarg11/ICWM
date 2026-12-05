@@ -1,0 +1,23 @@
+\begin{table}[t]
+\centering\small
+\caption{Sweep reactor\_partial\_obs.}
+\label{tab:sweep:reactor_partial_obs}
+\begin{tabular}{llrrr}
+\toprule
+Variant & Model & Forecast & REE sustained & CF out of range \\
+\midrule
+full & Linear (DMDc) & 0.0536 {\scriptsize[0.0513, 0.0562]} & 0.523 {\scriptsize[0.504, 0.542]} & 0.144 {\scriptsize[0.139, 0.149]} \\
+full & MLP (multi-step) & 0.00346 {\scriptsize[0.00248, 0.00464]} & 0.13 {\scriptsize[0.104, 0.163]} & 0.0147 {\scriptsize[0.0132, 0.0165]} \\
+full & Prob. ensemble MLP & 0.0598 {\scriptsize[0.00344, 0.106]} & 0.142 {\scriptsize[0.107, 0.205]} & 0.029 {\scriptsize[0.0174, 0.0422]} \\
+full & Prob. ensemble GRU & 0.00198 {\scriptsize[0.00136, 0.0027]} & 0.107 {\scriptsize[0.101, 0.112]} & 0.032 {\scriptsize[0.0303, 0.034]} \\
+full & RSSM (Dreamer) & 0.00537 {\scriptsize[0.00501, 0.00575]} & 0.151 {\scriptsize[0.145, 0.156]} & 0.036 {\scriptsize[0.0341, 0.038]} \\
+full & Transformer & 0.00241 {\scriptsize[0.00198, 0.00327]} & 0.136 {\scriptsize[0.116, 0.154]} & 0.0596 {\scriptsize[0.0559, 0.0633]} \\
+partial & Linear (DMDc) & 0.0679 {\scriptsize[0.0642, 0.0721]} & 0.367 {\scriptsize[0.348, 0.386]} & 0.136 {\scriptsize[0.128, 0.146]} \\
+partial & MLP (multi-step) & 0.0384 {\scriptsize[0.0364, 0.0406]} & 0.121 {\scriptsize[0.11, 0.132]} & 0.0837 {\scriptsize[0.0663, 0.108]} \\
+partial & Prob. ensemble MLP & 0.0385 {\scriptsize[0.0366, 0.0405]} & 0.12 {\scriptsize[0.109, 0.13]} & 0.11 {\scriptsize[0.0724, 0.158]} \\
+partial & Prob. ensemble GRU & 0.0201 {\scriptsize[0.0171, 0.0242]} & 0.148 {\scriptsize[0.139, 0.157]} & 0.114 {\scriptsize[0.103, 0.124]} \\
+partial & RSSM (Dreamer) & 0.0256 {\scriptsize[0.0226, 0.029]} & 0.21 {\scriptsize[0.197, 0.221]} & 0.0506 {\scriptsize[0.0451, 0.0568]} \\
+partial & Transformer & 0.0133 {\scriptsize[0.00719, 0.021]} & 0.13 {\scriptsize[0.114, 0.147]} & 0.155 {\scriptsize[0.14, 0.169]} \\
+\bottomrule
+\end{tabular}
+\end{table}

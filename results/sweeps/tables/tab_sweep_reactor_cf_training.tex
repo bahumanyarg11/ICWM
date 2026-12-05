@@ -2,25 +2,25 @@
 \centering\small
 \caption{Sweep reactor\_cf\_training.}
 \label{tab:sweep:reactor_cf_training}
-\begin{tabular}{llrrrrrrr}
+\begin{tabular}{llrrr}
 \toprule
-Variant & Model & Forecast & REE sustained & CF out of range & Regret & Viol. & Regret (tube) & Coverage (tube) \\
+Variant & Model & Forecast & REE sustained & CF out of range \\
 \midrule
-base\_same\_traj & Linear (DMDc) & 0.054 {\scriptsize[0.0516, 0.0565]} & 0.526 {\scriptsize[0.507, 0.544]} & 0.145 {\scriptsize[0.139, 0.15]} & 11 {\scriptsize[8.96, 13.1]} & 0.447 {\scriptsize[0.395, 0.503]} & 109 {\scriptsize[97.5, 122]} & 1 {\scriptsize[1, 1]} \\
-base\_same\_traj & MLP (multi-step) & 0.00302 {\scriptsize[0.00239, 0.00374]} & 0.118 {\scriptsize[0.102, 0.139]} & 0.0142 {\scriptsize[0.0128, 0.0157]} & 2.07 {\scriptsize[1.69, 2.52]} & 0.197 {\scriptsize[0.155, 0.24]} & 6.76 {\scriptsize[5.22, 8.41]} & 0.957 {\scriptsize[0.932, 0.98]} \\
-base\_same\_traj & Prob. ensemble MLP & 0.0244 {\scriptsize[0.00316, 0.0511]} & 0.135 {\scriptsize[0.11, 0.196]} & 0.0166 {\scriptsize[0.0156, 0.0178]} & 2.02 {\scriptsize[1.65, 2.45]} & 0.169 {\scriptsize[0.128, 0.209]} & 7 {\scriptsize[5.18, 9.39]} & 0.94 {\scriptsize[0.912, 0.968]} \\
-base\_same\_traj & Transformer & 0.0206 {\scriptsize[0.00237, 0.05]} & 0.147 {\scriptsize[0.112, 0.173]} & 0.0652 {\scriptsize[0.0612, 0.0693]} & 2.09 {\scriptsize[1.69, 2.56]} & 0.211 {\scriptsize[0.163, 0.259]} & 7.57 {\scriptsize[6.09, 9.27]} & 0.985 {\scriptsize[0.968, 0.997]} \\
-base\_same\_traj & Neural operator (time) & 0.00612 {\scriptsize[0.00569, 0.00669]} & 0.157 {\scriptsize[0.147, 0.167]} & 0.0273 {\scriptsize[0.0259, 0.029]} & 6.01 {\scriptsize[5.17, 6.94]} & 0.329 {\scriptsize[0.283, 0.376]} & 317 {\scriptsize[286, 351]} & 0.971 {\scriptsize[0.949, 0.988]} \\
-base\_matched & Linear (DMDc) & 0.0537 {\scriptsize[0.0513, 0.0563]} & 0.525 {\scriptsize[0.506, 0.543]} & 0.144 {\scriptsize[0.139, 0.15]} & 11.5 {\scriptsize[9.45, 13.9]} & 0.465 {\scriptsize[0.412, 0.519]} & 109 {\scriptsize[97.5, 122]} & 1 {\scriptsize[1, 1]} \\
-base\_matched & MLP (multi-step) & 0.00326 {\scriptsize[0.00238, 0.00422]} & 0.124 {\scriptsize[0.106, 0.147]} & 0.0144 {\scriptsize[0.013, 0.0158]} & 2.03 {\scriptsize[1.65, 2.47]} & 0.195 {\scriptsize[0.152, 0.24]} & 7.23 {\scriptsize[5.16, 9.87]} & 0.957 {\scriptsize[0.932, 0.979]} \\
-base\_matched & Prob. ensemble MLP & 0.0689 {\scriptsize[0.00313, 0.148]} & 0.153 {\scriptsize[0.108, 0.234]} & 0.0268 {\scriptsize[0.0164, 0.0441]} & 2.06 {\scriptsize[1.67, 2.52]} & 0.179 {\scriptsize[0.135, 0.223]} & 6.92 {\scriptsize[5.41, 8.59]} & 0.943 {\scriptsize[0.904, 0.976]} \\
-base\_matched & Transformer & 0.00939 {\scriptsize[0.00211, 0.0222]} & 0.134 {\scriptsize[0.119, 0.151]} & 0.066 {\scriptsize[0.0609, 0.0708]} & 2.13 {\scriptsize[1.74, 2.59]} & 0.191 {\scriptsize[0.144, 0.241]} & 8.22 {\scriptsize[6.61, 9.89]} & 0.992 {\scriptsize[0.98, 1]} \\
-base\_matched & Neural operator (time) & 0.00611 {\scriptsize[0.00571, 0.0066]} & 0.16 {\scriptsize[0.147, 0.171]} & 0.0276 {\scriptsize[0.026, 0.0294]} & 5.87 {\scriptsize[5.04, 6.76]} & 0.303 {\scriptsize[0.259, 0.348]} & 196 {\scriptsize[174, 220]} & 0.952 {\scriptsize[0.925, 0.975]} \\
-with\_branches & Linear (DMDc) & 0.054 {\scriptsize[0.0516, 0.0565]} & 0.526 {\scriptsize[0.507, 0.544]} & 0.145 {\scriptsize[0.139, 0.15]} & 11 {\scriptsize[8.96, 13.1]} & 0.447 {\scriptsize[0.395, 0.503]} & 109 {\scriptsize[97.5, 122]} & 1 {\scriptsize[1, 1]} \\
-with\_branches & MLP (multi-step) & 0.00299 {\scriptsize[0.00238, 0.00369]} & 0.118 {\scriptsize[0.0995, 0.143]} & 0.0141 {\scriptsize[0.0127, 0.0156]} & 2.03 {\scriptsize[1.65, 2.47]} & 0.184 {\scriptsize[0.141, 0.228]} & 7.19 {\scriptsize[5.63, 8.84]} & 0.972 {\scriptsize[0.952, 0.991]} \\
-with\_branches & Prob. ensemble MLP & 0.0147 {\scriptsize[0.00309, 0.0271]} & 0.121 {\scriptsize[0.109, 0.143]} & 0.0172 {\scriptsize[0.0157, 0.0192]} & 2.05 {\scriptsize[1.67, 2.51]} & 0.173 {\scriptsize[0.132, 0.213]} & 8.62 {\scriptsize[6.47, 11]} & 0.971 {\scriptsize[0.951, 0.988]} \\
-with\_branches & Transformer & 0.00264 {\scriptsize[0.00213, 0.00336]} & 0.146 {\scriptsize[0.136, 0.157]} & 0.0606 {\scriptsize[0.0569, 0.0644]} & 2.1 {\scriptsize[1.7, 2.56]} & 0.196 {\scriptsize[0.153, 0.244]} & 6.72 {\scriptsize[5.48, 8.13]} & 0.996 {\scriptsize[0.988, 1]} \\
-with\_branches & Neural operator (time) & 0.00611 {\scriptsize[0.00565, 0.00669]} & 0.16 {\scriptsize[0.15, 0.169]} & 0.0277 {\scriptsize[0.026, 0.0294]} & 5.82 {\scriptsize[4.96, 6.72]} & 0.307 {\scriptsize[0.257, 0.356]} & 286 {\scriptsize[207, 363]} & 0.961 {\scriptsize[0.928, 0.989]} \\
+base\_same\_traj & Linear (DMDc) & 0.054 {\scriptsize[0.0516, 0.0565]} & 0.526 {\scriptsize[0.507, 0.544]} & 0.145 {\scriptsize[0.139, 0.15]} \\
+base\_same\_traj & MLP (multi-step) & 0.00302 {\scriptsize[0.00239, 0.00374]} & 0.118 {\scriptsize[0.102, 0.139]} & 0.0142 {\scriptsize[0.0128, 0.0157]} \\
+base\_same\_traj & Prob. ensemble MLP & 0.0244 {\scriptsize[0.00316, 0.0511]} & 0.135 {\scriptsize[0.11, 0.196]} & 0.0166 {\scriptsize[0.0156, 0.0178]} \\
+base\_same\_traj & Transformer & 0.0206 {\scriptsize[0.00237, 0.05]} & 0.147 {\scriptsize[0.112, 0.173]} & 0.0652 {\scriptsize[0.0612, 0.0693]} \\
+base\_same\_traj & Neural operator (time) & 0.00612 {\scriptsize[0.00569, 0.00669]} & 0.157 {\scriptsize[0.147, 0.167]} & 0.0273 {\scriptsize[0.0259, 0.029]} \\
+base\_matched & Linear (DMDc) & 0.0537 {\scriptsize[0.0513, 0.0563]} & 0.525 {\scriptsize[0.506, 0.543]} & 0.144 {\scriptsize[0.139, 0.15]} \\
+base\_matched & MLP (multi-step) & 0.00326 {\scriptsize[0.00238, 0.00422]} & 0.124 {\scriptsize[0.106, 0.147]} & 0.0144 {\scriptsize[0.013, 0.0158]} \\
+base\_matched & Prob. ensemble MLP & 0.0689 {\scriptsize[0.00313, 0.148]} & 0.153 {\scriptsize[0.108, 0.234]} & 0.0268 {\scriptsize[0.0164, 0.0441]} \\
+base\_matched & Transformer & 0.00939 {\scriptsize[0.00211, 0.0222]} & 0.134 {\scriptsize[0.119, 0.151]} & 0.066 {\scriptsize[0.0609, 0.0708]} \\
+base\_matched & Neural operator (time) & 0.00611 {\scriptsize[0.00571, 0.0066]} & 0.16 {\scriptsize[0.147, 0.171]} & 0.0276 {\scriptsize[0.026, 0.0294]} \\
+with\_branches & Linear (DMDc) & 0.0539 {\scriptsize[0.0515, 0.0565]} & 0.526 {\scriptsize[0.507, 0.545]} & 0.145 {\scriptsize[0.139, 0.15]} \\
+with\_branches & MLP (multi-step) & 0.00299 {\scriptsize[0.00238, 0.00369]} & 0.118 {\scriptsize[0.0995, 0.143]} & 0.0141 {\scriptsize[0.0127, 0.0156]} \\
+with\_branches & Prob. ensemble MLP & 0.0147 {\scriptsize[0.00309, 0.0271]} & 0.121 {\scriptsize[0.109, 0.143]} & 0.0172 {\scriptsize[0.0157, 0.0192]} \\
+with\_branches & Transformer & 0.00264 {\scriptsize[0.00213, 0.00336]} & 0.146 {\scriptsize[0.136, 0.157]} & 0.0606 {\scriptsize[0.0569, 0.0644]} \\
+with\_branches & Neural operator (time) & 0.00611 {\scriptsize[0.00565, 0.00669]} & 0.16 {\scriptsize[0.15, 0.169]} & 0.0277 {\scriptsize[0.026, 0.0294]} \\
 \bottomrule
 \end{tabular}
 \end{table}
