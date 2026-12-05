@@ -103,11 +103,11 @@ plan:
       - {name: li3,       expr: {li3: 1.0}, max: 0.90, scale: 0.05}     # internal inductance (vertical stability)
   # Coarse-to-fine (D-32): the targets come from programmes that change every step, so a plan that holds each
   # action for 4 steps cannot reach them however long it is searched (model objective ~13x the reference plan's).
-  # 20 iterations at 4-step holds find the basin, then 20 at 2 steps and 40 at 1 step remove the hold error.
-  # Check with scripts/planner_convergence.py: the 1x row must be close to the model's objective at the oracle's plan.
+  # Promoted to the 2x schedule (40 + 40 + 80) per docs/run_log.md 9.8 Step 2: 2x lowered median J by 27-34%
+  # over 1x and matches/beats the reference oracle's median across mlp_ms, transformer, and pe_mlp.
   planner:
-    {method: cem, population: 384, iters: 20, elites: 40, action_repeat: 4, init_std: 0.4, min_std: 0.005, action_box: full,
-     refine: [{action_repeat: 2, iters: 20, std: 0.15}, {action_repeat: 1, iters: 40, std: 0.15}]}
+    {method: cem, population: 384, iters: 40, elites: 40, action_repeat: 4, init_std: 0.4, min_std: 0.005, action_box: full,
+     refine: [{action_repeat: 2, iters: 40, std: 0.15}, {action_repeat: 1, iters: 80, std: 0.15}]}
   # the hidden reference programme attains zero tracking error, so it is the oracle (no search needed)
   oracle:  {method: reference, chunk: 25}
   conformal: {alpha: 0.1, delta: 0.1, calib_dist: [train, ood], floor: 0.1, knn_ref: 4000}

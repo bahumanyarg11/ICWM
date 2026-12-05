@@ -310,6 +310,57 @@ Steps:
    TORAX `train`, `eval`, `oracle` (reference programmes) and `search` (`24997635`) are unaffected.
 4. Paste the three tables under this section. In `tab_planning`, `Opt` for `none` should be ~0, not ~0.1.
 
+#### Executed 9.8 Steps 1–3 (2026-12-04 23:26 CST, DeltaAI GH200 `3727760`, 60 test tasks, seed 0)
+
+- **Cancelled** old pending TORAX `plan` jobs `3726979`, `3726981`, `3726983` before any started; verified `0` real experiment `plan` units had started with the pre-`4c10022` `cs_sel` code; synced `3b7b582` + `4c10022` (`tests/test_pipeline.py` **15/15 passed**).
+- **`mlp_ms` (seed 0, `model's objective at the oracle's plan: mean 0.108, median 0.007083`):**
+
+```text
+   box   budget  J_model mean    median  model predicts violation  worse than oracle's plan
+  full hold4x80        0.1987   0.08713                      0.00                      0.88
+  full     0.5x       0.08313   0.02895                      0.00                      0.85
+  full       1x       0.03495   0.00941                      0.00                      0.58
+  full       2x       0.02319  0.006835                      0.00                      0.38
+ train hold4x80        0.2554   0.09189                      0.00                      0.90
+ train     0.5x         0.119   0.02719                      0.00                      0.85
+ train       1x       0.06324  0.008685                      0.00                      0.57
+ train       2x       0.05189  0.006263                      0.00                      0.35
+```
+
+- **`transformer` (seed 0, `model's objective at the oracle's plan: mean 0.1522, median 0.006159`):**
+
+```text
+   box   budget  J_model mean    median  model predicts violation  worse than oracle's plan
+  full hold4x80        0.1828   0.07122                      0.00                      0.92
+  full     0.5x       0.08903   0.02758                      0.00                      0.87
+  full       1x       0.02832  0.009231                      0.00                      0.62
+  full       2x       0.01694  0.006109                      0.00                      0.43
+ train hold4x80        0.2325   0.08239                      0.00                      0.93
+ train     0.5x        0.1075   0.02851                      0.00                      0.83
+ train       1x       0.05208  0.008965                      0.00                      0.58
+ train       2x       0.04028  0.005642                      0.00                      0.45
+```
+
+- **`pe_mlp` (seed 0, `model's objective at the oracle's plan: mean 2.465, median 0.007019`):**
+
+```text
+   box   budget  J_model mean    median  model predicts violation  worse than oracle's plan
+  full hold4x80        0.1939    0.0849                      0.00                      0.92
+  full     0.5x       0.07792     0.026                      0.00                      0.82
+  full       1x       0.02991   0.01047                      0.00                      0.50
+  full       2x       0.01997  0.007121                      0.00                      0.38
+ train hold4x80        0.2533   0.09073                      0.00                      0.92
+ train     0.5x        0.1156   0.02575                      0.00                      0.83
+ train       1x       0.06321  0.009977                      0.00                      0.50
+ train       2x        0.0519   0.00672                      0.00                      0.32
+```
+
+- **Decision (exact Step 2 rule):** Criterion (c) failed on all 3 models (`2x` lowered `full`-box median by **27.4%** on `mlp_ms`, **33.8%** on `transformer`, and **32.0%** on `pe_mlp`, all > 20%), while **`2x` cleanly passed (a) and (b) across all 3 models** (`pred_viol = 0.00`; `2x / oracle` median = **`0.965×`** on `mlp_ms`, **`0.992×`** on `transformer`, **`1.015×`** on `pe_mlp`; `57–62%` of tasks beat the reference oracle inside the model).
+- **Promoted default to `2x` (`iters: 40`, refine `40` and `80`)** in `configs/torax/main.yaml` (and updated `c2f_half` to `20+20+40` in `configs/sweeps/torax_planner_budget.yaml`), synced to Delta/DeltaAI, and resubmitted all 3 TORAX `plan` jobs:
+  - `torax/main` `plan`: **`3727794`** (45 units / 16 tasks, `12:00:00`)
+  - `sweeps/torax_planner_budget` `plan`: **`3727795`** (105 units / 16 tasks, `10:00:00`)
+  - `sweeps/torax_data_size` `plan`: **`3727796`** (45 units / 16 tasks, `afterok:3716367`, `08:00:00`)
+
 ### 9.9 Certified selection no longer drops out of the tables when nothing certifies (5 Dec 2026)
 
 Before: if no candidate of `cs_sel` certified for a (model, seed), that run produced no plan, the analysis then
@@ -324,9 +375,9 @@ Action for units already finished with the old code (cheap: calibration replays 
 `grep -l "not certifiable" $ICWM_ROOT/exp/*/plan/*/seed*/DONE.json` and, for each hit whose status belongs to
 `cs_sel`, delete that `DONE.json` and re-run the unit. Units still pending need nothing.
 
-## 10. Live Slurm Job Tracker (Last updated: 2026-12-04 20:35 CST)
+## 10. Live Slurm Job Tracker (Last updated: 2026-12-04 23:28 CST)
 
-**Compute used so far:** ~95 GH200 GPU-h total (`~2,015` GH200 GPU-h remaining on `bgeh-dtai-gh`). **Every single remaining stage across all 11 configs (2 main + 9 sweeps) is now submitted and wired in Slurm!** Both Reactor and TORAX `v2` real-model planner convergence checks (`iters=30`) are complete and confirmed.
+**Compute used so far:** ~97 GH200 GPU-h total (`~2,013` GH200 GPU-h remaining on `bgeh-dtai-gh`). **`torax/main` (`torax_v2`) `train` (`3716365`) is 100% DONE (`50/50` models); both Reactor (`iters=30`) and TORAX `v2` (D-32 coarse-to-fine `2x`: `40+40+80`) convergence checks are verified; every remaining job across all 11 configs is queued with `4c10022` (`cs_sel` always-plan) live on the cluster.**
 
 ### `torax_v2` Verification Summary (End-to-end verified `gen` → `tasks` → `oracle` → `train` → `eval` → `plan`)
 - **`torax_v2` dataset:** `200/200` shards, **5,000 trajectories**, **18,334 branches**, 157 retries (3.14%), 0 dropped, `profiles=['T_e', 'T_i', 'iota', 'n_e']`. `tasks` (`1/1`) and `oracle` (`4/4`) complete.
@@ -350,9 +401,9 @@ Action for units already finished with the old code (cheap: calibration replays 
 | `sweeps/reactor_model_size` | `train` (`16/16`) DONE → `eval` + `plan` | DeltaAI (`ghx4`) | `3709039` (`eval`), `3724122` (`plan`) | 45 plan units / 16 tasks | **PENDING** (Priority) |
 | `sweeps/reactor_horizon` | `oracle` (40-iter) DONE → `plan` | Delta DONE; DeltaAI | `24955792` DONE; `3726072` (`plan`) | 60 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
 | `sweeps/reactor_partial_obs` | `train`+`oracle`(40) DONE → `eval`+`plan` | Delta DONE; DeltaAI | `3709032` (`eval`); `3726073` (`plan`) | 36 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
-| `torax/main` (**`torax_v2`**) | `gen`/`tasks`/`oracle` DONE; `train` → `eval`+`plan`+`search` | Delta + DeltaAI | `3716365` (`48/50` R) → `3716366` (`eval`), `3726979` (`plan`); `24997635` (`search`) | 50 train / 50 eval / 45 plan / 15 search | **RUNNING** (`train` 48/50) |
-| `sweeps/torax_data_size` (**`v2`**) | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3716367` → `3716368` + `3726983` | `afterok:3716365` / `3716367` | **PENDING** (Dependency) |
-| `sweeps/torax_planner_budget` (**`v2`**) | `plan` (`iters=30` verified) | DeltaAI (`ghx4`) | `3726981` (`afterok:3716365`) | 60 units / 16 tasks (`only_variants`) | **PENDING** (Dependency) |
+| `torax/main` (**`torax_v2`**) | `gen`/`tasks`/`oracle`/`train` (`50/50`) DONE; `eval`+`plan`+`search` | Delta + DeltaAI | `3716366` (`eval`), `3727794` (`plan`, `2x` c2f, 12h); `24997635` (`search`) | 50 eval / 45 plan / 15 search | **PENDING** (Priority) |
+| `sweeps/torax_data_size` (**`v2`**) | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3716367` → `3716368` + `3727796` (`2x` c2f, 8h) | `afterok:3716367` | **PENDING** (Priority / Dep) |
+| `sweeps/torax_planner_budget` (**`v2`**) | `plan` (7 variants: `hold4` + `c2f` grid) | DeltaAI (`ghx4`) | `3727795` (10h) | 105 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
 
 ### Next automatic steps (managed by hourly monitor)
 1. As `torax/main` `eval` (`3716366`) completes immediately after `3716365`, run `icwm analyze --allow-partial` for `configs/torax/main.yaml`, verify `effect_top1pct_share` across all 10 models, pull fresh `results/torax_main/` tables & figures, and push to GitHub.

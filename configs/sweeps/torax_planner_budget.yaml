@@ -14,8 +14,8 @@ variants:
   - {name: hold4x30, set: {plan.planner.iters: 30, plan.planner.refine: []}}
   - {name: hold4x60, set: {plan.planner.iters: 60, plan.planner.refine: []}}
   # coarse-to-fine
-  - {name: c2f_half, set: {plan.planner.iters: 10,
-                           plan.planner.refine: [{action_repeat: 2, iters: 10, std: 0.15}, {action_repeat: 1, iters: 20, std: 0.15}]}}
-  - {name: c2f, set: {}}                                                          # the default: 20 + 20 + 40
+  - {name: c2f_half, set: {plan.planner.iters: 20,
+                           plan.planner.refine: [{action_repeat: 2, iters: 20, std: 0.15}, {action_repeat: 1, iters: 40, std: 0.15}]}}
+  - {name: c2f, set: {}}                                                          # the default: 40 + 40 + 80 (pop 384)
   - {name: c2f_x2, set: {plan.planner.population: 768, plan.planner.elites: 80, plan.planner.iters: 40,
                          plan.planner.refine: [{action_repeat: 2, iters: 40, std: 0.15}, {action_repeat: 1, iters: 80, std: 0.15}]}}
