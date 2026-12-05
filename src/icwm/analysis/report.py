@@ -159,12 +159,18 @@ def write_tables(res: dict, out: Path, name: str, smoke: bool) -> None:
         rows = []
         for v, a in pl["pooled"].items():
             rows.append([VARIANT_LABEL.get(v, _tex(v)), fmt(a["regret"]), fmt(a["norm_regret"], 2), fmt(a.get("recovered"), 2),
-                         fmt(a["viol"], 2), fmt(a["gap"]), fmt(a.get("plan_coverage"), 2), fmt(a.get("certificate_valid"), 2)])
+                         fmt(a["viol"], 2), fmt(a["gap"]), fmt(a.get("plan_coverage"), 2), fmt(a.get("certificate_valid"), 2),
+                         "--" if a.get("certified_rate") is None else f"{a['certified_rate']:.2f}",
+                         f"{len(a['models'])}/{a.get('n_models_total', len(a['models']))}"])
         table(T / "tab_fix.tex",
               f"Planner variants pooled over learned models, {tname}. Recovered: fraction of the regret of the "
               "unconstrained planner that the variant removes. Coverage: fraction of plans whose true trajectory stays "
-              "inside the conformal tube. Cert.: fraction of plans whose true objective is below the pessimistic bound.",
-              f"tab:fix:{name}", ["Planner", "Regret", "Norm.", "Recovered", "Viol.", "Gap", "Coverage", "Cert."], rows, smoke)
+              "inside the conformal tube. Cert.: fraction of plans whose true objective is below the pessimistic bound. "
+              "Selected: fraction of (model, seed) runs in which the selection certified a candidate; the other runs use "
+              "the candidate with the fewest calibration violations and are included in every column. Models: learned "
+              "models pooled in the row (a planner that produced no plan for a model on some seed is not pooled for it).",
+              f"tab:fix:{name}", ["Planner", "Regret", "Norm.", "Recovered", "Viol.", "Gap", "Coverage", "Cert.", "Selected", "Models"],
+              rows, smoke)
         rows = []
         for m, mv in pl["models"].items():
             for v, a in mv.items():
@@ -433,6 +439,9 @@ def write_sweep(sweep_name: str, variants: list[tuple[dict, dict]], out: Path, s
     def ours(r, m):      # the certified method: the selection if it was run, else the earlier tube
         return "cs_sel" if "cs_sel" in r.get("plan", {}).get("models", {}).get(m, {}) else "cp_ens_ltt"
 
+    def rate(x):         # a plain fraction in the shape the table and figure expect
+        return None if x is None else {"value": x, "lo": x, "hi": x}
+
     metrics = [("Forecast", lambda r, m: r["cf"][m]["forecast"]),
                ("REE sustained", lambda r, m: r["cf"][m].get("step", {}).get("ree")),
                ("CF out of range", lambda r, m: r["cf"][m].get("seq_ood", {}).get("cf")),
@@ -442,7 +451,8 @@ def write_sweep(sweep_name: str, variants: list[tuple[dict, dict]], out: Path, s
                ("Regret (box)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("box", {}).get("regret")),
                ("Viol. (box)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("box", {}).get("viol")),
                ("Regret (cert.)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("regret")),
-               ("Viol. (cert.)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("viol"))]
+               ("Viol. (cert.)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("viol")),
+               ("Certified", lambda r, m: rate(r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("certified_rate")))]
 
     def get(fn, r, m):
         try:
@@ -470,8 +480,12 @@ def write_sweep(sweep_name: str, variants: list[tuple[dict, dict]], out: Path, s
                         capsize=2, label=MODEL_LABEL.get(m, m))
         ax.set_xticks(range(len(labels)), labels, rotation=40, ha="right", fontsize=6)
         ax.set(title=lab)
-        if lab not in ("Viol.", "Coverage (tube)") and np.nanmin([1.0]) > 0:
-            ax.set_yscale("symlog" if "Regret" in lab else "log")
+        if lab.startswith("Viol.") or lab == "Certified":     # fractions: linear axis
+            ax.set_ylim(-0.03, 1.03)
+        elif "Regret" in lab or lab == "Opt.":                # signed: a log axis would drop values <= 0
+            ax.set_yscale("symlog", linthresh=1e-2)
+        else:
+            ax.set_yscale("log")
     axes[0][-1].legend(fontsize=6, loc="center left", bbox_to_anchor=(1.02, 0.5))
     savefig(fig, out / "figures" / f"fig_sweep_{sweep_name}.pdf", smoke)
 

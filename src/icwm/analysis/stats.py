@@ -294,6 +294,10 @@ def plan_stats(plan: dict, n_boot: int, viol_tol: float = 0.1) -> dict:
 
     for mname, mo in arr["models"].items():
         res["models"][mname] = {v: summarise(a, mo.get("none")) for v, a in mo.items()}
+        for v, r in res["models"][mname].items():       # selection variants: on how many seeds was a candidate certified
+            flags = [s["variants"].get(v, {}).get("ltt", {}).get("is_certified") for s in plan["models"][mname]["summary"]]
+            if any(f is not None for f in flags):
+                r["certified_rate"] = float(np.mean([bool(f) for f in flags]))
     # pooled over learned models: (model, seed) pairs play the role of seeds
     variants = sorted({v for mo in arr["models"].values() for v in mo})
     keys = ("J_true", "J_model", "regret", "gap", "bias_oracle", "opt", "regret_oracle", "viol", "fail", "pred_err",
@@ -304,7 +308,10 @@ def plan_stats(plan: dict, n_boot: int, viol_tol: float = 0.1) -> dict:
             continue
         cat = {k: np.concatenate([arr["models"][m][v][k] for m in have]) for k in keys if all(k in arr["models"][m][v] for m in have)}
         none = {k: np.concatenate([arr["models"][m]["none"][k] for m in have]) for k in ("regret", "viol")}
-        res["pooled"][v] = {**summarise(cat, none), "models": have}
+        res["pooled"][v] = {**summarise(cat, none), "models": have, "n_models_total": len(arr["models"])}
+        rates = [res["models"][m][v]["certified_rate"] for m in have if "certified_rate" in res["models"][m][v]]
+        if rates:
+            res["pooled"][v]["certified_rate"] = float(np.mean(rates))
     return res
 
 

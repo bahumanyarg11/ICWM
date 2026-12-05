@@ -310,6 +310,20 @@ Steps:
    TORAX `train`, `eval`, `oracle` (reference programmes) and `search` (`24997635`) are unaffected.
 4. Paste the three tables under this section. In `tab_planning`, `Opt` for `none` should be ~0, not ~0.1.
 
+### 9.9 Certified selection no longer drops out of the tables when nothing certifies (5 Dec 2026)
+
+Before: if no candidate of `cs_sel` certified for a (model, seed), that run produced no plan, the analysis then
+dropped `cs_sel` for the whole model, and the pooled row compared `cs_sel` on the easy models with the box on all
+of them. Now the selection always plans: with nothing certified it uses the candidate with the fewest calibration
+violations (then the cheapest) and records `ltt.is_certified: false`. Tables show the certified rate
+(`Selected` in `tab_fix`, `Certified` in sweep tables) and how many models each pooled row covers (`Models`).
+Also fixed: the sweep figure would have failed on the new column, and plotted `Opt` and violation rates on a
+log axis.
+
+Action for units already finished with the old code (cheap: calibration replays are cached):
+`grep -l "not certifiable" $ICWM_ROOT/exp/*/plan/*/seed*/DONE.json` and, for each hit whose status belongs to
+`cs_sel`, delete that `DONE.json` and re-run the unit. Units still pending need nothing.
+
 ## 10. Live Slurm Job Tracker (Last updated: 2026-12-04 20:35 CST)
 
 **Compute used so far:** ~95 GH200 GPU-h total (`~2,015` GH200 GPU-h remaining on `bgeh-dtai-gh`). **Every single remaining stage across all 11 configs (2 main + 9 sweeps) is now submitted and wired in Slurm!** Both Reactor and TORAX `v2` real-model planner convergence checks (`iters=30`) are complete and confirmed.

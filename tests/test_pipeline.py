@@ -259,3 +259,45 @@ def test_refinement_reaches_plans_that_coarse_holds_cannot():
     assert float(warm["J"]) < 1e-9 and warm["n_eval"] == 64
     with pytest.raises(ValueError, match="must divide"):
         plan(obj, torch.zeros(1, 1), 12, {**pc, "refine": [{"action_repeat": 3, "iters": 1}]}, seed=0)
+
+
+def test_selection_that_certifies_nothing_still_plans_and_says_so(toy_cfg):
+    """An uncertified run must stay in the tables (flagged), or only the easy models would be compared."""
+    from icwm.analysis.load import load_plan
+    from icwm.analysis.stats import plan_stats
+    cfg = toy_cfg
+    cfg["plan"]["models"] = ["pe_mlp"]
+    cfg["plan"]["variants"] = {k: v for k, v in cfg["plan"]["variants"].items() if k in ("none", "cs_sel")}
+    cfg["plan"]["variants"]["cs_sel"]["alpha"] = 1e-6            # no candidate can be certified with 8 calibration tasks
+    cfg["plan"]["mpc"]["variants"] = []
+    for stage in ("gen", "train", "tasks", "oracle", "plan"):
+        run_stage(cfg, stage)
+    d = paths.exp_dir(cfg) / "plan" / "pe_mlp" / "seed0"
+    ltt = json.loads((d / "DONE.json").read_text())["variants"]["cs_sel"]["ltt"]
+    assert ltt["is_certified"] is False and ltt["certified"] == [] and ltt["lambda"] is not None
+    assert (d / "test__cs_sel.npz").exists()
+    st = plan_stats(load_plan(cfg), 10)
+    assert st["models"]["pe_mlp"]["cs_sel"]["certified_rate"] == 0.0 and st["pooled"]["cs_sel"]["certified_rate"] == 0.0
+
+
+def test_sweep_analysis_with_planning_writes_its_table_and_figure(full_run, tmp_path):
+    """The sweep table and figure with the planning columns (Opt, box, certified selection, certified rate)."""
+    import yaml
+    base = copy.deepcopy(full_run)
+    base["plan"]["variants"]["box"] = {"kind": "none", "action_box": "train"}
+    (tmp_path / "toy.yaml").write_text(yaml.safe_dump(base))
+    (tmp_path / "sweep.yaml").write_text(
+        "base: toy.yaml\nsweep_name: budget\nstages: [gen, train, eval, tasks, oracle, plan]\nonly_models: [linear, pe_mlp]\n"
+        "plan: {only_variants: [none, box, cs_sel], mpc: {variants: []}}\n"
+        "variants:\n  - {name: short, set: {plan.planner.iters: 2}}\n"
+        "  - {name: fine, set: {plan.planner.action_repeat: 2, plan.planner.refine: [{action_repeat: 1, iters: 2}]}}\n")
+    cfgs = expand_variants(tmp_path / "sweep.yaml")
+    assert [sorted(c["plan"]["variants"]) for c in cfgs] == [["box", "cs_sel", "none"]] * 2
+    for stage in ("gen", "train", "eval", "tasks", "oracle", "plan"):
+        for _, fn in all_units(cfgs, stage):
+            fn()
+    out = analyze([str(tmp_path / "sweep.yaml")], str(tmp_path / "results"))
+    tex = next(out.rglob("tab_sweep_budget.tex")).read_text()
+    for col in ("Opt.", "Regret (box)", "Viol. (cert.)", "Certified"):
+        assert col in tex, col
+    assert next(out.rglob("*sweep_budget*.pdf")).stat().st_size > 1000

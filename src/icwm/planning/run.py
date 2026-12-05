@@ -932,8 +932,11 @@ def run_plan(cfg: dict, mname: str, seed: int) -> Path:
                 if v.get("select") == "bonferroni":      # any order, any knobs: pick the cheapest certified candidate
                     cs = ltt_certify_set(np.array(fails), ts_cal.N, alpha, delta)
                     ok = np.nonzero(cs["certified"])[0]
-                    best = int(ok[np.argmin(np.array(costs)[ok])]) if len(ok) else None
-                    sel = {"lambda": None if best is None else cands[best][0], "box": None if best is None else cands[best][1],
+                    # Nothing certified: the method still has to act, and dropping the run would leave only the
+                    # easy models in the tables.  Use the candidate with the fewest calibration violations (then
+                    # the cheapest) and record that it carries no guarantee (``is_certified``).
+                    best = int(ok[np.argmin(np.array(costs)[ok])]) if len(ok) else int(np.lexsort((costs, fails))[0])
+                    sel = {"lambda": cands[best][0], "box": cands[best][1], "is_certified": bool(len(ok)),
                            "certified": [labels[i] for i in ok], "pvalues": dict(zip(labels, cs["pvalues"].tolist())),
                            "n": ts_cal.N, "alpha": alpha, "delta": delta, "level": cs["level"]}
                 else:
