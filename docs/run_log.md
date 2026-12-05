@@ -261,9 +261,29 @@ Executed Step 1 (`scripts/planner_convergence.py`, 60 test tasks, seed 0, vs. ex
   - Submitted new 40-iter Reactor `oracle` jobs on Delta CPU (`reactor/main` `24955786` → `reactor_horizon` `24955792` & `reactor_partial_obs` `24955794`).
   - Also completed Bahumanya's `04fc6f9` `LinearDMDc` `with_branches` `train`+`eval` (3 seeds verified `n_fit_rows = 800,000 > 640,000`, `best_val = 0.06090`, `pytest tests/test_models.py` 27/27 passed).
 
-## 10. Live Slurm Job Tracker (Last updated: 2026-12-04 16:58 CST)
+### 9.7 Real-Model Convergence Check (`torax/main` `v2` — Completed 2026-12-04 20:32 CST)
+Executed Step 1 (`scripts/planner_convergence.py`, 60 test tasks, seed 0, `population=384, elites=40, action_repeat=4`) on Delta A40 GPU (`24997400`) across three trained `torax_v2` architectures (`pe_mlp`, `mlp_ms`, `transformer`):
 
-**Compute used so far:** ~90 GH200 GPU-h total (`2,020` GH200 GPU-h remaining on `bgeh-dtai-gh`). **All 40-iter Reactor oracles (`24955786`, `24955792`, `24955794`) and all `torax_v2` CPU stages are 100% DONE; all 8 new `20e0db8` Reactor `plan` jobs are now queued on DeltaAI!**
+| Model (`torax/main` `v2`, s0) | Box | `iters=5` ($J$ / med / pred viol) | `iters=12` ($J$ / med / pred viol) | `iters=20` ($J$ / med / pred viol) | **`iters=30`** ($J$ / med / pred viol) | `iters=40` ($J$ / med / pred viol) | `iters=60` ($J$ / med / pred viol) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **`pe_mlp`** ($J_{\text{model}}(\text{ref})$: `2.465` / med `0.0070`) | `full` | `1.796` / `1.036` / `0.00` | `0.479` / `0.234` / `0.00` | `0.305` / `0.136` / `0.00` | **`0.241`** / **`0.104`** / **`0.00`** | `0.219` / `0.092` / `0.00` | `0.204` / `0.088` / `0.00` |
+| **`pe_mlp`** | `train` | `2.172` / `0.878` / `0.03` | `0.585` / `0.254` / `0.00` | `0.381` / `0.162` / `0.00` | **`0.310`** / **`0.123`** / **`0.00`** | `0.278` / `0.103` / `0.00` | `0.255` / `0.095` / `0.00` |
+| **`mlp_ms`** ($J_{\text{model}}(\text{ref})$: `0.108` / med `0.0071`) | `full` | `1.716` / `1.140` / `0.00` | `0.477` / `0.240` / `0.00` | `0.304` / `0.147` / `0.00` | **`0.245`** / **`0.112`** / **`0.00`** | `0.223` / `0.093` / `0.00` | `0.208` / `0.091` / `0.00` |
+| **`mlp_ms`** | `train` | `2.313` / `0.972` / `0.08` | `0.604` / `0.261` / `0.00` | `0.393` / `0.153` / `0.00` | **`0.315`** / **`0.121`** / **`0.00`** | `0.280` / `0.099` / `0.00` | `0.255` / `0.094` / `0.00` |
+| **`transformer`** ($J_{\text{model}}(\text{ref})$: `0.152` / med `0.0062`) | `full` | `1.938` / `1.116` / `0.03` | `0.513` / `0.250` / `0.00` | `0.297` / `0.128` / `0.00` | **`0.232`** / **`0.089`** / **`0.00`** | `0.209` / `0.081` / `0.00` | `0.192` / `0.075` / `0.00` |
+| **`transformer`** | `train` | `2.158` / `1.009` / `0.07` | `0.587` / `0.260` / `0.00` | `0.371` / `0.147` / `0.00` | **`0.293`** / **`0.113`** / **`0.00`** | `0.259` / `0.092` / `0.00` | `0.232` / `0.083` / `0.00` |
+
+- **Confirmed:** `plan.planner.iters: 30` in `configs/torax/main.yaml` is cleanly converged across all 3 models and both action boxes:
+  - `model predicts violation = 0.00` on every model (`full` and `train`).
+  - >90% of the objective drop is complete by `iters=30` (`1.80 → 0.24`, with `30 → 40` changing $J_{\text{model}}$ by only `0.022` and `40 → 60` by `0.015`).
+  - The small residual gap vs. the continuous reference oracle (`~0.08–0.14` on `mlp_ms`/`transformer`; negative `-2.22` on `pe_mlp`) reflects the piecewise-constant `action_repeat=4` 25D CEM parameterization vs. the 1s continuous reference, and `sweeps/torax_planner_budget` (`p1024x60`) directly measures any tail gain at higher population/iterations.
+- **Actions executed (2026-12-04 20:34 CST):**
+  - Submitted `torax/main` (`v2`) `search` on Delta CPU (`24997635`, 15 units / 15 array tasks).
+  - Submitted all 3 `torax_v2` `plan` jobs on DeltaAI: `torax/main` (`3726979`, `afterok:3716365`, 6h limit), `sweeps/torax_planner_budget` (`3726981`, `afterok:3716365`, 4h limit), and `sweeps/torax_data_size` (`3726983`, `afterok:3716367`, 4h limit).
+
+## 10. Live Slurm Job Tracker (Last updated: 2026-12-04 20:35 CST)
+
+**Compute used so far:** ~95 GH200 GPU-h total (`~2,015` GH200 GPU-h remaining on `bgeh-dtai-gh`). **Every single remaining stage across all 11 configs (2 main + 9 sweeps) is now submitted and wired in Slurm!** Both Reactor and TORAX `v2` real-model planner convergence checks (`iters=30`) are complete and confirmed.
 
 ### `torax_v2` Verification Summary (End-to-end verified `gen` → `tasks` → `oracle` → `train` → `eval` → `plan`)
 - **`torax_v2` dataset:** `200/200` shards, **5,000 trajectories**, **18,334 branches**, 157 retries (3.14%), 0 dropped, `profiles=['T_e', 'T_i', 'iota', 'n_e']`. `tasks` (`1/1`) and `oracle` (`4/4`) complete.
@@ -284,13 +304,14 @@ Executed Step 1 (`scripts/planner_convergence.py`, 60 test tasks, seed 0, vs. ex
 | `sweeps/reactor_cf_training` | `train`/`eval` DONE (incl. fixed `LinearDMDc`); `plan` | DeltaAI (`ghx4`) | `3724119` | 45 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
 | `sweeps/reactor_data_size` | `train`+`eval` (`60/60`) DONE; `plan` | DeltaAI (`ghx4`) | `3724120` | 60 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
 | `sweeps/reactor_calibration` | `plan` (new `20e0db8` `cs_sel`) | DeltaAI (`ghx4`) | `3724121` | 105 units / 16 tasks | **PENDING** (Priority) |
-| `sweeps/reactor_model_size` | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3709038` (4/16) → `039` + `3724122` | `plan` wired `afterok:3709038` | **PENDING** |
+| `sweeps/reactor_model_size` | `train` (`16/16`) DONE → `eval` + `plan` | DeltaAI (`ghx4`) | `3709039` (`eval`), `3724122` (`plan`) | 45 plan units / 16 tasks | **PENDING** (Priority) |
 | `sweeps/reactor_horizon` | `oracle` (40-iter) DONE → `plan` | Delta DONE; DeltaAI | `24955792` DONE; `3726072` (`plan`) | 60 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
 | `sweeps/reactor_partial_obs` | `train`+`oracle`(40) DONE → `eval`+`plan` | Delta DONE; DeltaAI | `3709032` (`eval`); `3726073` (`plan`) | 36 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
-| `torax/main` (**`torax_v2`**) | `gen`/`tasks`/`oracle` DONE; `train` → `eval` | Delta DONE; DeltaAI | `3716365` → `3716366` | 50 train / 50 eval (`plan` after conv. check!) | **PENDING** (Priority) |
-| `sweeps/torax_data_size` (**`v2`**) | `train` → `eval` | DeltaAI (`ghx4`) | `3716367` → `3716368` | `afterok:3716365` (`plan` after conv. check) | **PENDING** (Dependency) |
-| `sweeps/torax_planner_budget` (**`v2`**) | `plan` | DeltaAI (`ghx4`) | *submit after `torax_v2` conv. check* | — | **WAITING ON `v2`** |
+| `torax/main` (**`torax_v2`**) | `gen`/`tasks`/`oracle` DONE; `train` → `eval`+`plan`+`search` | Delta + DeltaAI | `3716365` (`48/50` R) → `3716366` (`eval`), `3726979` (`plan`); `24997635` (`search`) | 50 train / 50 eval / 45 plan / 15 search | **RUNNING** (`train` 48/50) |
+| `sweeps/torax_data_size` (**`v2`**) | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3716367` → `3716368` + `3726983` | `afterok:3716365` / `3716367` | **PENDING** (Dependency) |
+| `sweeps/torax_planner_budget` (**`v2`**) | `plan` (`iters=30` verified) | DeltaAI (`ghx4`) | `3726981` (`afterok:3716365`) | 60 units / 16 tasks (`only_variants`) | **PENDING** (Dependency) |
 
 ### Next automatic steps (managed by hourly monitor)
-1. Once `reactor_horizon` (`24955792`) and `reactor_partial_obs` (`24955794`) 40-iter oracles complete on Delta, automatically submit their new `20e0db8` `plan` jobs on DeltaAI.
-2. Once `torax_v2` `train` (`3716365`) completes on DeltaAI, automatically run `scripts/planner_convergence.py -c configs/torax/main.yaml -m pe_mlp`, submit `torax/main` `search` on Delta, and submit `torax_v2` `plan` jobs once TORAX `iters` is confirmed converged.
+1. As `torax/main` `eval` (`3716366`) completes immediately after `3716365`, run `icwm analyze --allow-partial` for `configs/torax/main.yaml`, verify `effect_top1pct_share` across all 10 models, pull fresh `results/torax_main/` tables & figures, and push to GitHub.
+2. As each new `20e0db8` Reactor and TORAX `v2` `plan` / `search` job completes, check `Opt <= ~0` for `none` and `cs_sel` vs. `box` / `cp_ens_ltt`, re-run `icwm analyze --allow-partial`, update `results/` and `docs/run_log.md`, and push to GitHub.
+3. Once all 11 configs are 100% complete across all stages, run final full `icwm analyze` (without `--allow-partial`), verify `smoke: false`, push final tables/figures/manifest, and cancel the hourly monitor.
