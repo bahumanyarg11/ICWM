@@ -1,14 +1,14 @@
 \begin{table}[t]
 \centering\small
-\caption{Worst-case model error found with a budget of 128 simulator rollouts per state, torax\_main: typical error of a random programme, the maximum found by each method, and the ratio to the maximum found by random testing.}
+\caption{Worst-case model error found with a budget of 128 simulator rollouts per state, torax\_main: typical error of a random programme, the maximum found by each method (mean over seeds and start states), and its ratio to the maximum found by random testing. The ratio is taken per seed and start state and then averaged, so it is not the ratio of the two columns.}
 \label{tab:search:torax_main}
 \begin{tabular}{lrrrrrrrr}
 \toprule
 Model & Typical & max random\_prog & max random\_box & max cem & max guided & random\_box / random & cem / random & guided / random \\
 \midrule
-Prob. ensemble MLP & 0.0174 & 0.0567 & 0.475 & 0.77 & 1.31 & 9.29 & 13.6 & 22.7 \\
-Transformer & 0.0134 & 0.0562 & 0.572 & 0.953 & 1.59 & 12.9 & 18.6 & 31.7 \\
-Neural operator (space) & 0.0179 & 0.061 & 5.89e+04 & 6.25e+03 & 9.98e+04 & 1.57e+06 & 1.58e+05 & 2.52e+06 \\
+Prob. ensemble MLP & 0.0175 & 0.0583 & 0.466 & 0.766 & 1.26 & 9.07 & 13.6 & 21.6 \\
+Transformer & 0.0135 & 0.0555 & 0.555 & 0.957 & 1.56 & 12.2 & 18.2 & 30.6 \\
+Neural operator (space) & 0.0178 & 0.0578 & 3.54e+04 & 3.76e+03 & 6e+04 & 9.41e+05 & 9.49e+04 & 1.52e+06 \\
 \bottomrule
 \end{tabular}
 \end{table}
