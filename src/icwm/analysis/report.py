@@ -201,8 +201,9 @@ def write_tables(res: dict, out: Path, name: str, smoke: bool) -> None:
                 [fmt(r[k]["ratio_vs_random"], 3) for k in methods[1:] if k in r] for m, r in sr.items()]
         table(T / "tab_search.tex",
               f"Worst-case model error found with a budget of {next(iter(sr.values()))['budget']} simulator rollouts per state, "
-              f"{tname}: typical error of a random programme, the maximum found by each method, and the ratio to the "
-              "maximum found by random testing.", f"tab:search:{name}",
+              f"{tname}: typical error of a random programme, the maximum found by each method (mean over seeds and "
+              "start states), and its ratio to the maximum found by random testing. The ratio is taken per seed and "
+              "start state and then averaged, so it is not the ratio of the two columns.", f"tab:search:{name}",
               ["Model", "Typical"] + [f"max {_tex(k)}" for k in methods] + [f"{_tex(k)} / random" for k in methods[1:]], rows, smoke)
 
 
