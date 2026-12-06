@@ -398,9 +398,27 @@ Ran `eval` on DeltaAI GH200 (`3729201`) for `torax/main` (`v2`, `50/50`), `sweep
 - **`sweeps/reactor_cf_training` (fixed `LinearDMDc` `eval`):** `base_same_traj` vs. `with_branches` Linear rows now genuinely differ (`Forecast 0.0540 → 0.0539`, verified `n_fit_rows = 800,000 > 640,000`), confirming counterfactual training leaves all 5 architectures essentially unchanged.
 - **Delta checkout hygiene:** Synced `/projects/bgeh/sroy6/ICWM` via `git bundle` to clean `63915e9` (`provenance.git.dirty = false`) before regenerating `results/manifest.json` (`3.53 MB`, `smoke: false`).
 
-## 10. Live Slurm Job Tracker (Last updated: 2026-12-05 12:14 CST)
+### 9.11 `torax_data_size` (`v2`) Complete Eval + First Converged `20e0db8`+`4c10022` Reactor Planning Results (6 Dec 2026)
 
-**Compute used so far:** ~98 GH200 GPU-h total (`~2,012` GH200 GPU-h remaining on `bgeh-dtai-gh`). **ALL Delta CPU stages (`gen`, `tasks`, `oracle`, `search`) across all 11 configs are now 100% DONE!** All counterfactual `eval` stages for `reactor/main`, `torax/main` (`v2`), and all completed Reactor sweeps are 100% DONE and pushed; only the DeltaAI GPU `plan` jobs (8 Reactor + 3 TORAX `2x` c2f) + `torax_data_size` remain in `(Priority)`.
+`sweeps/torax_data_size` (`v2`) finished `train` (`16/16`, `3716367`) and `eval` (`4/4`, `3716368`) — **100% of `gen`, `tasks`, `oracle`, `train`, `eval`, and `search` stages across all 11 configs are now complete.** Regenerated unified `results/` (`16.8 MB` `manifest.json`, `smoke: false`, `provenance.git = 22c1b39`, `dirty: false`) including all 8 Reactor planning configs currently at `388/481` units (`7/8` models on `reactor/main` pending final 5 `transformer` seeds; `5/5` models on `p512x30` in `reactor_planner_budget`; `6/6` models in `reactor_partial_obs`).
+
+#### `sweeps/torax_data_size` (`torax_v2`, 100% `eval` complete: `n200 → n800 → n3500`)
+- Scaling TORAX training data **17.5×** cuts factual Forecast error roughly in half across neural models (`MLP` `0.0597 → 0.0341`, `PE-MLP` `0.0518 → 0.0344`, `Transformer` `0.0724 → 0.0306`), yet **sustained REE does not improve** (`MLP` `0.381 → 0.397`, `Transformer` `0.431 → 0.405`, `PE-MLP` `0.378 → 0.500`; `FNO` diverges on some seeds at every data size).
+
+#### Converged Planner Verification (`Opt <= 0`) & Certified Selection (`cs_sel`) on Reactor (`20e0db8`+`4c10022`)
+- **Step 5 (`Opt <= 0`) verified on every completed model (`results/reactor_main/tables/tab_planning.tex`, 7/8 models; `p512x30` 5/5 models):**
+  - `Opt`: `Linear = -1.27e+04`, `MLP = -0.097`, `Koopman = -2.42`, `PE-MLP = -0.137`, `PE-GRU = -0.132`, `RSSM = -0.418`, `TNO = -178` (and `Transformer = -0.880` in `p512x30`). All remaining regret is pure model exploitation (`Gap`), with zero optimizer artifact.
+  - **Rank reversal persists with converged planner (`tab_rank.tex`, 7/8 models):** `forecast vs plan_regret` Kendall $\tau = \mathbf{0.33}$ `[0.14, 0.62]`, `forecast vs plan_gap` $\tau = \mathbf{0.33}$, `forecast vs plan_viol` $\tau = \mathbf{0.39}$.
+- **Planner-budget evidence (`tab_sweep_reactor_planner_budget.tex`, `82/90` done):** `Opt` drops from `+69..+75` (`p64x4`) → `+6.8..+7.5` (`p256x8`) → `+1.34..+2.04` (`p512x12`) → **`<= 0`** at `p512x30` (all 5 models) and `p1024x60`. Going `p512x30 → p1024x60` slightly *increases* unconstrained violations (`MLP` `4.1% → 5.1%`, `TNO` `14.3% → 16.8%` — true model exploitation), while `cs_sel` holds violations at `0.8%–1.6%` with **`Certified = 1.00`** across all converged budgets.
+- **`cs_sel` (`Certified selection (margin x box)`) dominates every baseline (`tab_fix.tex`, `tab_fix_per_model.tex`, `tab_mpc.tex`, 7/8 models):**
+  - Pooled across 7/7 completed models: **lowest Regret (`2.22` vs. `2.33` `box` and `2.59` `none`)**, **lowest Violations (`1.0%` `[0.33%, 2.0%]` — 9× lower than `none` `9.0%` and 7.5× lower than `box` `7.5%`)**, **lowest Gap (`1.45`)**, and **`Selected = 1.00` (100% certified)**.
+  - **Where models are exploited (`Linear`, `TNO`, `partial_obs`):** On `Linear` (`reactor/main`), `cs_sel` cuts violations **`40% → 2.2%`** (`box` stays at `36%`) and cuts regret **`12.9 → 7.38`**; on `TNO`, `cs_sel` cuts violations **`15% → 0.4%`** (`box` stays at `12%`); in closed-loop MPC on `Linear`, `cs_sel` cuts violations **`29% → 0.8%`** (`box` `21%`) while matching `box`'s exact low cost (`J = 0.035–0.057`, `0–1.6%` viol) on all 5 accurate neural models.
+  - **Under partial observability (`tab_sweep_reactor_partial_obs.tex`, all 6 models, `Certified = 1.00`):** `cs_sel` cuts **both** regret and violations vs. `none` and `box` on every model (`Linear` Regret `32.6 → 8.22`, Viol `42.3% → 1.6%`; `MLP` `4.09 → 2.16`, `6.8% → 1.3%`; `PE-MLP` `4.48 → 1.96`, `7.2% → 1.2%`; `RSSM` `1.68 → 1.05`, `3.5% → 0.67%`; `Transformer` `0.666 → 0.576`, `2.6% → 1.6%`).
+  - Old state-space conformal tubes (`cp_const`, `cp_ens`, `cp_ens_ltt`) fail catastrophically on converged planning (pooled Regret `29.1–150`, Viol `14%–28%`), directly confirming D-31.
+
+## 10. Live Slurm Job Tracker (Last updated: 2026-12-06 11:16 CST)
+
+**Compute used so far:** ~120 GH200 GPU-h total (`~1,990` GH200 GPU-h remaining on `bgeh-dtai-gh`). **100% of `gen`, `tasks`, `oracle`, `train`, `eval`, and `search` stages across ALL 11 configs are now DONE!** Only the remaining `plan` tasks on DeltaAI (`388/481` Reactor units already DONE, mostly final `transformer` seeds + 3 TORAX `2x` c2f `plan` jobs) remain queued in `(Priority)`.
 
 ### `torax_v2` Verification Summary (End-to-end verified `gen` → `tasks` → `oracle` → `train` → `eval` → `plan`)
 - **`torax_v2` dataset:** `200/200` shards, **5,000 trajectories**, **18,334 branches**, 157 retries (3.14%), 0 dropped, `profiles=['T_e', 'T_i', 'iota', 'n_e']`. `tasks` (`1/1`) and `oracle` (`4/4`) complete.
@@ -416,16 +434,16 @@ Ran `eval` on DeltaAI GH200 (`3729201`) for `torax/main` (`v2`, `50/50`), `sweep
 
 | Domain | Stage | Cluster | Job ID | Units / Tasks | Status |
 |---|---|---|---|---|---|
-| `reactor/main` | `gen`/`train`/`eval`/`tasks`/`search`/`oracle`(40) DONE; `plan` | DeltaAI (`ghx4`) | `3724117` (`plan`) | 40 units / 16 tasks (`20e0db8`) | **PENDING** (Priority) |
-| `sweeps/reactor_planner_budget` | `plan` (new `20e0db8` grid) | DeltaAI (`ghx4`) | `3724118` | 90 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
-| `sweeps/reactor_cf_training` | `train`/`eval` DONE (incl. fixed `LinearDMDc`); `plan` | DeltaAI (`ghx4`) | `3724119` | 45 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
-| `sweeps/reactor_data_size` | `train`+`eval` (`60/60`) DONE; `plan` | DeltaAI (`ghx4`) | `3724120` | 60 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
-| `sweeps/reactor_calibration` | `plan` (new `20e0db8` `cs_sel`) | DeltaAI (`ghx4`) | `3724121` | 105 units / 16 tasks | **PENDING** (Priority) |
-| `sweeps/reactor_model_size` | `train`+`eval` (`39/39`) DONE → `plan` | DeltaAI (`ghx4`) | `3724122` (`plan`) | 45 plan units / 16 tasks | **PENDING** (Priority) |
-| `sweeps/reactor_horizon` | `oracle` (40-iter) DONE → `plan` | Delta DONE; DeltaAI | `24955792` DONE; `3726072` (`plan`) | 60 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
-| `sweeps/reactor_partial_obs` | `train`+`eval` (`36/36`)+`oracle`(40) DONE → `plan` | Delta DONE; DeltaAI | `3726073` (`plan`) | 36 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
+| `reactor/main` | `gen`/`train`/`eval`/`tasks`/`search`/`oracle`(40) DONE; `plan` | DeltaAI (`ghx4`) | `3724117` (`plan`) | **35/40** units DONE (5 `transformer` left) | **88% DONE** (`PD` Priority) |
+| `sweeps/reactor_planner_budget` | `plan` (new `20e0db8` grid) | DeltaAI (`ghx4`) | `3724118` | **82/90** units DONE (4 tasks left) | **91% DONE** (`PD` Priority) |
+| `sweeps/reactor_cf_training` | `train`/`eval` DONE (incl. fixed `LinearDMDc`); `plan` | DeltaAI (`ghx4`) | `3724119` | **33/45** units DONE (5 tasks left) | **73% DONE** (`PD` Priority) |
+| `sweeps/reactor_data_size` | `train`+`eval` (`60/60`) DONE; `plan` | DeltaAI (`ghx4`) | `3724120` | **42/60** units DONE (6 tasks left) | **70% DONE** (`PD` Priority) |
+| `sweeps/reactor_calibration` | `plan` (new `20e0db8` `cs_sel`) | DeltaAI (`ghx4`) | `3724121` | **68/105** units DONE (8 tasks left) | **65% DONE** (`PD` Priority) |
+| `sweeps/reactor_model_size` | `train`+`eval` (`39/39`) DONE → `plan` | DeltaAI (`ghx4`) | `3724122` (`plan`) | **39/45** units DONE (4 tasks left) | **87% DONE** (`PD` Priority) |
+| `sweeps/reactor_horizon` | `oracle` (40-iter) DONE → `plan` | Delta DONE; DeltaAI | `3726072` (`plan`) | **54/60** units DONE (4 tasks left) | **90% DONE** (`PD` Priority) |
+| `sweeps/reactor_partial_obs` | `train`+`eval` (`36/36`)+`oracle`(40) DONE → `plan` | Delta DONE; DeltaAI | `3726073` (`plan`) | **35/36** units DONE (1 task left) | **97% DONE** (`PD` Priority) |
 | `torax/main` (**`torax_v2`**) | `gen`/`tasks`/`oracle`/`train`/`eval` (`50/50`)/`search` (`15/15`) DONE; `plan` | Delta DONE; DeltaAI | `3727794` (`plan`, `2x` c2f, 12h) | 45 plan units / 16 tasks | **PENDING** (Priority) |
-| `sweeps/torax_data_size` (**`v2`**) | `train` → `eval` + `plan` | DeltaAI (`ghx4`) | `3716367` → `3716368` + `3727796` (`2x` c2f, 8h) | `afterok:3716367` | **PENDING** (Priority / Dep) |
+| `sweeps/torax_data_size` (**`v2`**) | `train` (`16/16`) + `eval` (`4/4`) DONE → `plan` | DeltaAI (`ghx4`) | `3727796` (`2x` c2f, 8h) | 45 plan units / 16 tasks | **PENDING** (Priority) |
 | `sweeps/torax_planner_budget` (**`v2`**) | `plan` (7 variants: `hold4` + `c2f` grid) | DeltaAI (`ghx4`) | `3727795` (10h) | 105 units / 16 tasks (`only_variants`) | **PENDING** (Priority) |
 
 ### Next automatic steps (managed by hourly monitor)

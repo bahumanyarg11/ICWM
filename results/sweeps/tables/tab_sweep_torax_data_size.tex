@@ -1,0 +1,26 @@
+\begin{table}[t]
+\centering\small
+\caption{Sweep torax\_data\_size.}
+\label{tab:sweep:torax_data_size}
+\begin{tabular}{llrrr}
+\toprule
+Variant & Model & Forecast & REE sustained & CF out of range \\
+\midrule
+n200 & Linear (DMDc) & 0.262 {\scriptsize[0.248, 0.277]} & 0.721 {\scriptsize[0.695, 0.743]} & 0.59 {\scriptsize[0.557, 0.623]} \\
+n200 & MLP (multi-step) & 0.0597 {\scriptsize[0.0437, 0.0775]} & 0.381 {\scriptsize[0.349, 0.412]} & 0.32 {\scriptsize[0.291, 0.349]} \\
+n200 & Prob. ensemble MLP & 0.0518 {\scriptsize[0.038, 0.0694]} & 0.378 {\scriptsize[0.329, 0.434]} & 0.485 {\scriptsize[0.39, 0.59]} \\
+n200 & Transformer & 0.0724 {\scriptsize[0.0612, 0.0866]} & 0.431 {\scriptsize[0.399, 0.463]} & 0.369 {\scriptsize[0.338, 0.399]} \\
+n200 & Neural operator (space) & 0.0529 {\scriptsize[0.0405, 0.0695]} & 320 {\scriptsize[0.317, 699]} & 8.17 {\scriptsize[0.317, 15.8]} \\
+n800 & Linear (DMDc) & 0.258 {\scriptsize[0.244, 0.273]} & 0.72 {\scriptsize[0.693, 0.741]} & 0.589 {\scriptsize[0.557, 0.621]} \\
+n800 & MLP (multi-step) & 0.0414 {\scriptsize[0.0275, 0.0593]} & 0.374 {\scriptsize[0.308, 0.445]} & 0.367 {\scriptsize[0.315, 0.424]} \\
+n800 & Prob. ensemble MLP & 0.0416 {\scriptsize[0.026, 0.0611]} & 0.501 {\scriptsize[0.391, 0.616]} & 0.865 {\scriptsize[0.751, 0.981]} \\
+n800 & Transformer & 0.0414 {\scriptsize[0.0269, 0.0598]} & 0.369 {\scriptsize[0.309, 0.436]} & 0.274 {\scriptsize[0.248, 0.302]} \\
+n800 & Neural operator (space) & 0.041 {\scriptsize[0.0269, 0.0587]} & 41.9 {\scriptsize[0.341, 79.9]} & 9.13 {\scriptsize[0.748, 17.4]} \\
+n3500 & Linear (DMDc) & 0.255 {\scriptsize[0.241, 0.269]} & 0.721 {\scriptsize[0.694, 0.743]} & 0.582 {\scriptsize[0.549, 0.614]} \\
+n3500 & MLP (multi-step) & 0.0341 {\scriptsize[0.0214, 0.0516]} & 0.397 {\scriptsize[0.319, 0.48]} & 0.413 {\scriptsize[0.295, 0.518]} \\
+n3500 & Prob. ensemble MLP & 0.0344 {\scriptsize[0.0223, 0.0502]} & 0.5 {\scriptsize[0.39, 0.612]} & 1.1 {\scriptsize[0.662, 1.57]} \\
+n3500 & Transformer & 0.0306 {\scriptsize[0.0173, 0.0481]} & 0.405 {\scriptsize[0.32, 0.502]} & 0.253 {\scriptsize[0.226, 0.28]} \\
+n3500 & Neural operator (space) & 0.0365 {\scriptsize[0.023, 0.0541]} & 116 {\scriptsize[0.575, 249]} & 1.19 {\scriptsize[0.278, 2.15]} \\
+\bottomrule
+\end{tabular}
+\end{table}

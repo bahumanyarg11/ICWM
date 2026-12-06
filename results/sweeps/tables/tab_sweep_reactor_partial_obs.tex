@@ -2,22 +2,22 @@
 \centering\small
 \caption{Sweep reactor\_partial\_obs.}
 \label{tab:sweep:reactor_partial_obs}
-\begin{tabular}{llrrr}
+\begin{tabular}{llrrrrrrrrrrr}
 \toprule
-Variant & Model & Forecast & REE sustained & CF out of range \\
+Variant & Model & Forecast & REE sustained & CF out of range & Regret & Viol. & Opt. & Regret (box) & Viol. (box) & Regret (cert.) & Viol. (cert.) & Certified \\
 \midrule
-full & Linear (DMDc) & 0.0536 {\scriptsize[0.0513, 0.0562]} & 0.523 {\scriptsize[0.504, 0.542]} & 0.144 {\scriptsize[0.139, 0.149]} \\
-full & MLP (multi-step) & 0.00346 {\scriptsize[0.00248, 0.00464]} & 0.13 {\scriptsize[0.104, 0.163]} & 0.0147 {\scriptsize[0.0132, 0.0165]} \\
-full & Prob. ensemble MLP & 0.0598 {\scriptsize[0.00344, 0.106]} & 0.142 {\scriptsize[0.107, 0.205]} & 0.029 {\scriptsize[0.0174, 0.0422]} \\
-full & Prob. ensemble GRU & 0.00198 {\scriptsize[0.00136, 0.0027]} & 0.107 {\scriptsize[0.101, 0.112]} & 0.032 {\scriptsize[0.0303, 0.034]} \\
-full & RSSM (Dreamer) & 0.00537 {\scriptsize[0.00501, 0.00575]} & 0.151 {\scriptsize[0.145, 0.156]} & 0.036 {\scriptsize[0.0341, 0.038]} \\
-full & Transformer & 0.00241 {\scriptsize[0.00198, 0.00327]} & 0.136 {\scriptsize[0.116, 0.154]} & 0.0596 {\scriptsize[0.0559, 0.0633]} \\
-partial & Linear (DMDc) & 0.0679 {\scriptsize[0.0642, 0.0721]} & 0.367 {\scriptsize[0.348, 0.386]} & 0.136 {\scriptsize[0.128, 0.146]} \\
-partial & MLP (multi-step) & 0.0384 {\scriptsize[0.0364, 0.0406]} & 0.121 {\scriptsize[0.11, 0.132]} & 0.0837 {\scriptsize[0.0663, 0.108]} \\
-partial & Prob. ensemble MLP & 0.0385 {\scriptsize[0.0366, 0.0405]} & 0.12 {\scriptsize[0.109, 0.13]} & 0.11 {\scriptsize[0.0724, 0.158]} \\
-partial & Prob. ensemble GRU & 0.0201 {\scriptsize[0.0171, 0.0242]} & 0.148 {\scriptsize[0.139, 0.157]} & 0.114 {\scriptsize[0.103, 0.124]} \\
-partial & RSSM (Dreamer) & 0.0256 {\scriptsize[0.0226, 0.029]} & 0.21 {\scriptsize[0.197, 0.221]} & 0.0506 {\scriptsize[0.0451, 0.0568]} \\
-partial & Transformer & 0.0133 {\scriptsize[0.00719, 0.021]} & 0.13 {\scriptsize[0.114, 0.147]} & 0.155 {\scriptsize[0.14, 0.169]} \\
+full & Linear (DMDc) & 0.0536 {\scriptsize[0.0513, 0.0562]} & 0.523 {\scriptsize[0.504, 0.542]} & 0.144 {\scriptsize[0.139, 0.149]} & 13 {\scriptsize[9.27, 17.8]} & 0.393 {\scriptsize[0.337, 0.452]} & -1.27e+04 {\scriptsize[-2.1e+04, -6.04e+03]} & 12.4 {\scriptsize[8.94, 16.4]} & 0.351 {\scriptsize[0.293, 0.409]} & 7.39 {\scriptsize[5.84, 9.18]} & 0.024 {\scriptsize[0.00667, 0.044]} & 1 {\scriptsize[1, 1]} \\
+full & MLP (multi-step) & 0.00346 {\scriptsize[0.00248, 0.00464]} & 0.13 {\scriptsize[0.104, 0.163]} & 0.0147 {\scriptsize[0.0132, 0.0165]} & 0.19 {\scriptsize[0.0819, 0.334]} & 0.0413 {\scriptsize[0.02, 0.0667]} & -0.0879 {\scriptsize[-0.179, -0.0293]} & 0.0775 {\scriptsize[0.0275, 0.15]} & 0.0133 {\scriptsize[0.00267, 0.0293]} & 0.0929 {\scriptsize[0.0358, 0.172]} & 0.00533 {\scriptsize[0, 0.016]} & 1 {\scriptsize[1, 1]} \\
+full & Prob. ensemble MLP & 0.0598 {\scriptsize[0.00344, 0.106]} & 0.142 {\scriptsize[0.107, 0.205]} & 0.029 {\scriptsize[0.0174, 0.0422]} & 0.155 {\scriptsize[0.0681, 0.282]} & 0.008 {\scriptsize[0, 0.0187]} & -0.128 {\scriptsize[-0.251, -0.0465]} & 0.0852 {\scriptsize[0.0348, 0.155]} & 0.00667 {\scriptsize[0, 0.0173]} & 0.0852 {\scriptsize[0.0348, 0.155]} & 0.00667 {\scriptsize[0, 0.0173]} & 1 {\scriptsize[1, 1]} \\
+full & Prob. ensemble GRU & 0.00198 {\scriptsize[0.00136, 0.0027]} & 0.107 {\scriptsize[0.101, 0.112]} & 0.032 {\scriptsize[0.0303, 0.034]} & 0.355 {\scriptsize[0.135, 0.682]} & 0.00533 {\scriptsize[0, 0.0147]} & -0.144 {\scriptsize[-0.224, -0.0734]} & 0.113 {\scriptsize[0.0525, 0.196]} & 0.004 {\scriptsize[0, 0.012]} & 0.113 {\scriptsize[0.0525, 0.196]} & 0.004 {\scriptsize[0, 0.012]} & 1 {\scriptsize[1, 1]} \\
+full & RSSM (Dreamer) & 0.00537 {\scriptsize[0.00501, 0.00575]} & 0.151 {\scriptsize[0.145, 0.156]} & 0.036 {\scriptsize[0.0341, 0.038]} & 0.505 {\scriptsize[0.25, 0.816]} & 0.008 {\scriptsize[0, 0.02]} & -0.406 {\scriptsize[-0.63, -0.213]} & 0.252 {\scriptsize[0.132, 0.397]} & 0.008 {\scriptsize[0, 0.02]} & 0.252 {\scriptsize[0.132, 0.397]} & 0.008 {\scriptsize[0, 0.02]} & 1 {\scriptsize[1, 1]} \\
+full & Transformer & 0.00241 {\scriptsize[0.00198, 0.00327]} & 0.136 {\scriptsize[0.116, 0.154]} & 0.0596 {\scriptsize[0.0559, 0.0633]} & 0.124 {\scriptsize[0.0557, 0.23]} & 0.00533 {\scriptsize[0, 0.0147]} & -0.88 {\scriptsize[-2.13, -0.192]} & 0.0665 {\scriptsize[0.0305, 0.116]} & 0.00533 {\scriptsize[0, 0.016]} & 0.0665 {\scriptsize[0.0305, 0.116]} & 0.00533 {\scriptsize[0, 0.016]} & 1 {\scriptsize[1, 1]} \\
+partial & Linear (DMDc) & 0.0679 {\scriptsize[0.0642, 0.0721]} & 0.367 {\scriptsize[0.348, 0.386]} & 0.136 {\scriptsize[0.128, 0.146]} & 32.6 {\scriptsize[14.3, 57.7]} & 0.423 {\scriptsize[0.365, 0.476]} & -9.71e+03 {\scriptsize[-1.55e+04, -4.77e+03]} & 33.4 {\scriptsize[13.8, 59]} & 0.367 {\scriptsize[0.307, 0.421]} & 8.22 {\scriptsize[5.87, 11.2]} & 0.016 {\scriptsize[0.00267, 0.032]} & 1 {\scriptsize[1, 1]} \\
+partial & MLP (multi-step) & 0.0384 {\scriptsize[0.0364, 0.0406]} & 0.121 {\scriptsize[0.11, 0.132]} & 0.0837 {\scriptsize[0.0663, 0.108]} & 4.09 {\scriptsize[1.08, 8.45]} & 0.068 {\scriptsize[0.0333, 0.108]} & -2.91 {\scriptsize[-6.25, -0.944]} & 3.99 {\scriptsize[0.99, 8.36]} & 0.0507 {\scriptsize[0.0213, 0.0854]} & 2.16 {\scriptsize[0.86, 4.13]} & 0.0133 {\scriptsize[0, 0.0293]} & 1 {\scriptsize[1, 1]} \\
+partial & Prob. ensemble MLP & 0.0385 {\scriptsize[0.0366, 0.0405]} & 0.12 {\scriptsize[0.109, 0.13]} & 0.11 {\scriptsize[0.0724, 0.158]} & 4.48 {\scriptsize[1.21, 9.01]} & 0.072 {\scriptsize[0.0413, 0.105]} & -3.75 {\scriptsize[-8.43, -0.904]} & 3.74 {\scriptsize[0.994, 7.78]} & 0.0613 {\scriptsize[0.0347, 0.092]} & 1.96 {\scriptsize[0.765, 4.37]} & 0.012 {\scriptsize[0, 0.028]} & 1 {\scriptsize[1, 1]} \\
+partial & Prob. ensemble GRU & 0.0201 {\scriptsize[0.0171, 0.0242]} & 0.148 {\scriptsize[0.139, 0.157]} & 0.114 {\scriptsize[0.103, 0.124]} & 0.723 {\scriptsize[0.328, 1.25]} & 0.012 {\scriptsize[0, 0.028]} & -0.446 {\scriptsize[-0.672, -0.254]} & 0.296 {\scriptsize[0.147, 0.506]} & 0.00933 {\scriptsize[0, 0.024]} & 0.346 {\scriptsize[0.181, 0.566]} & 0.00533 {\scriptsize[0, 0.016]} & 1 {\scriptsize[1, 1]} \\
+partial & RSSM (Dreamer) & 0.0256 {\scriptsize[0.0226, 0.029]} & 0.21 {\scriptsize[0.197, 0.221]} & 0.0506 {\scriptsize[0.0451, 0.0568]} & 1.68 {\scriptsize[0.756, 2.87]} & 0.0347 {\scriptsize[0.0147, 0.0587]} & -2.08 {\scriptsize[-4.83, -0.657]} & 1.22 {\scriptsize[0.509, 2.2]} & 0.0307 {\scriptsize[0.0107, 0.0547]} & 1.05 {\scriptsize[0.482, 1.83]} & 0.00667 {\scriptsize[0, 0.0187]} & 1 {\scriptsize[1, 1]} \\
+partial & Transformer & 0.0133 {\scriptsize[0.00719, 0.021]} & 0.13 {\scriptsize[0.114, 0.147]} & 0.155 {\scriptsize[0.14, 0.169]} & 0.666 {\scriptsize[0.178, 1.35]} & 0.026 {\scriptsize[0.004, 0.056]} & -3.33 {\scriptsize[-7.34, -0.823]} & 0.689 {\scriptsize[0.0924, 1.74]} & 0.026 {\scriptsize[0.008, 0.048]} & 0.576 {\scriptsize[0.0855, 1.38]} & 0.016 {\scriptsize[0.004, 0.032]} & 1 {\scriptsize[1, 1]} \\
 \bottomrule
 \end{tabular}
 \end{table}

@@ -1,0 +1,18 @@
+\begin{table}[t]
+\centering\small
+\caption{Planning inside each model and replaying in the simulator, reactor\_main (250 tasks). $\hat J$: objective the model predicts for its own plan; $J$: objective in the simulator. Regret vs. the oracle plan $=$ Gap $-$ Bias $+$ Opt exactly, with Gap $=J-\hat J$ at the model's plan (exploitation), Bias the same quantity at the oracle's plan (ordinary model error) and Opt $=\hat J(\text{model plan})-\hat J(\text{oracle plan})$. Norm.: regret relative to the factual programme. Viol.: fraction of plans whose worst constraint violation exceeds 0.1 of the constraint scale (oracle: 0.00).}
+\label{tab:planning:reactor_main}
+\begin{tabular}{lrrrrrrrr}
+\toprule
+Model & $\hat J$ & $J$ & Gap & Bias & Opt & Regret & Norm. & Viol. \\
+\midrule
+Linear (DMDc) & 0.0336 {\scriptsize[0.0294, 0.0392]} & 13 {\scriptsize[9.5, 17.5]} & 13 {\scriptsize[9.47, 17.4]} & -1.27e+04 {\scriptsize[-2.02e+04, -5.98e+03]} & -1.27e+04 {\scriptsize[-2.02e+04, -5.98e+03]} & 12.8 {\scriptsize[9.35, 17.3]} & 0.0025 {\scriptsize[0.0016, 0.0042]} & 0.4 {\scriptsize[0.34, 0.45]} \\
+MLP (multi-step) & 0.186 {\scriptsize[0.0725, 0.354]} & 0.366 {\scriptsize[0.155, 0.655]} & 0.179 {\scriptsize[0.0645, 0.33]} & -0.0946 {\scriptsize[-0.19, -0.0304]} & -0.0971 {\scriptsize[-0.181, -0.0385]} & 0.177 {\scriptsize[0.0626, 0.328]} & 4.4e-05 {\scriptsize[1.9e-05, 9.4e-05]} & 0.042 {\scriptsize[0.022, 0.066]} \\
+Deep Koopman & 0.107 {\scriptsize[0.0474, 0.2]} & 1 {\scriptsize[0.313, 2.1]} & 0.897 {\scriptsize[0.265, 1.91]} & -2.34 {\scriptsize[-4.27, -0.953]} & -2.42 {\scriptsize[-4.36, -1.01]} & 0.815 {\scriptsize[0.238, 1.75]} & 0.00017 {\scriptsize[5.3e-05, 0.00042]} & 0.019 {\scriptsize[0.0056, 0.036]} \\
+Prob. ensemble MLP & 0.216 {\scriptsize[0.079, 0.424]} & 0.311 {\scriptsize[0.12, 0.589]} & 0.0955 {\scriptsize[0.0317, 0.18]} & -0.164 {\scriptsize[-0.327, -0.0532]} & -0.137 {\scriptsize[-0.27, -0.0481]} & 0.123 {\scriptsize[0.0366, 0.243]} & 3.4e-05 {\scriptsize[1.4e-05, 7.2e-05]} & 0.0072 {\scriptsize[0, 0.017]} \\
+Prob. ensemble GRU & 0.121 {\scriptsize[0.0542, 0.22]} & 0.489 {\scriptsize[0.18, 0.954]} & 0.368 {\scriptsize[0.125, 0.727]} & -0.0636 {\scriptsize[-0.138, 0.015]} & -0.132 {\scriptsize[-0.211, -0.0621]} & 0.3 {\scriptsize[0.0988, 0.601]} & 6.8e-05 {\scriptsize[2.5e-05, 0.00015]} & 0.0056 {\scriptsize[0, 0.016]} \\
+RSSM (Dreamer) & 0.0808 {\scriptsize[0.0453, 0.135]} & 0.638 {\scriptsize[0.277, 1.12]} & 0.557 {\scriptsize[0.229, 0.998]} & -0.31 {\scriptsize[-0.506, -0.148]} & -0.418 {\scriptsize[-0.656, -0.218]} & 0.449 {\scriptsize[0.199, 0.784]} & 9.7e-05 {\scriptsize[4.1e-05, 0.0002]} & 0.0072 {\scriptsize[0, 0.018]} \\
+Neural operator (time) & 0.063 {\scriptsize[0.0455, 0.0856]} & 3.34 {\scriptsize[2.67, 4.19]} & 3.28 {\scriptsize[2.61, 4.13]} & -178 {\scriptsize[-358, -62.5]} & -178 {\scriptsize[-358, -62.5]} & 3.16 {\scriptsize[2.57, 3.86]} & 0.00063 {\scriptsize[0.00042, 0.0011]} & 0.15 {\scriptsize[0.11, 0.2]} \\
+\bottomrule
+\end{tabular}
+\end{table}
