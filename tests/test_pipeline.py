@@ -305,7 +305,9 @@ def test_sweep_analysis_with_planning_writes_its_table_and_figure(full_run, tmp_
 
 def test_untargeted_tube_statistics_are_not_reported_for_constraint_planners():
     from icwm.analysis.report import _drop_untargeted
-    row = lambda: {"regret": 1.0, "plan_coverage": 0.2, "certificate_valid": 0.2}
+    def row():
+        return {"regret": 1.0, "plan_coverage": 0.2, "certificate_valid": 0.2}
+
     res = {"plan": {"pooled": {v: row() for v in ("cp_ens", "cs_ens", "cs_sel")},
                     "models": {"m": {v: row() for v in ("cp_ens", "cs_ens", "cs_sel")}}},
            "coverage": {"models": {"m": {"plans": {"cp_ens": {}, "cs_ens": {}, "cs_sel": {}}}}}}
