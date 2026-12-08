@@ -163,9 +163,13 @@ def write_tables(res: dict, out: Path, name: str, smoke: bool) -> None:
                          "--" if a.get("certified_rate") is None else f"{a['certified_rate']:.2f}",
                          f"{len(a['models'])}/{a.get('n_models_total', len(a['models']))}"])
         table(T / "tab_fix.tex",
-              f"Planner variants pooled over learned models, {tname}. Recovered: fraction of the regret of the "
+              f"Planner variants pooled over learned models, {tname}. Regret here is measured against the best plan known "
+              "for each task (the oracle's or any planner's, whichever is lower in the simulator), so it is slightly "
+              "larger than the regret against the oracle plan in the planning table. Recovered: fraction of the regret of the "
               "unconstrained planner that the variant removes. Coverage: fraction of plans whose true trajectory stays "
-              "inside the conformal tube. Cert.: fraction of plans whose true objective is below the pessimistic bound. "
+              "inside the conformal tube (for a constraint margin: no constraint under-predicted by more than the margin). "
+              "Cert.: fraction of plans whose true objective is below the pessimistic bound. Both are shown only for "
+              "planners that target them; certified selection targets the violation rate. "
               "Selected: fraction of (model, seed) runs in which the selection certified a candidate; the other runs use "
               "the candidate with the fewest calibration violations and are included in every column. Models: learned "
               "models pooled in the row (a planner that produced no plan for a model on some seed is not pooled for it).",
@@ -176,7 +180,8 @@ def write_tables(res: dict, out: Path, name: str, smoke: bool) -> None:
             for v, a in mv.items():
                 rows.append([_lab(m), VARIANT_LABEL.get(v, _tex(v)), fmt(a["regret"]), fmt(a["viol"], 2), fmt(a["gap"]),
                              fmt(a.get("recovered"), 2), fmt(a.get("plan_coverage"), 2)])
-        table(T / "tab_fix_per_model.tex", f"Planner variants per model, {tname}.", f"tab:fix_per_model:{name}",
+        table(T / "tab_fix_per_model.tex", f"Planner variants per model, {tname}. Regret is measured against the "
+              "best plan known for each task; Coverage is shown only for planners that target it.", f"tab:fix_per_model:{name}",
               ["Model", "Planner", "Regret", "Viol.", "Gap", "Recovered", "Coverage"], rows, smoke, "llrrrrr")
     if cov.get("models"):
         rows = []
@@ -384,6 +389,26 @@ def _cf_cache_key(cfg: dict, model: str, n_boot: int, allow_partial: bool) -> tu
     return (model, dirs, n_boot, allow_partial)
 
 
+def _drop_untargeted(res: dict, specs: dict) -> None:
+    """Remove tube statistics a planner does not target, so tables and figures do not show them as failures.
+
+    A constraint-space margin adds no pessimism to the objective, so "true objective below the pessimistic bound" is
+    not a property it claims. A selection on violation risk may certify a zero margin, so margin coverage is not its
+    target either: its guarantee is the violation rate.
+    """
+    for v, spec in specs.items():
+        if spec.get("space") != "constraint":
+            continue
+        drop = ["certificate_valid"] + (["plan_coverage"] if spec.get("risk") == "violation" else [])
+        rows = [res["plan"]["pooled"].get(v)] + [mv.get(v) for mv in res["plan"]["models"].values()]
+        for r in rows:
+            for k in drop:
+                (r or {}).pop(k, None)
+        if "plan_coverage" in drop:
+            for rec in (res.get("coverage") or {}).get("models", {}).values():
+                rec.get("plans", {}).pop(v, None)
+
+
 def analyze_experiment(cfg: dict, n_boot: int, allow_partial: bool, light: bool = False,
                        cf_cache: dict | None = None):
     meta = read_json(paths.data_dir(cfg) / "meta.json")
@@ -423,6 +448,7 @@ def analyze_experiment(cfg: dict, n_boot: int, allow_partial: bool, light: bool 
         res["plan"] = S.plan_stats(plan, n_boot, tol)
         res["mpc"] = S.mpc_stats(plan, n_boot, tol)
         res["coverage"] = S.coverage_stats(plan, float(cfg["plan"]["conformal"]["alpha"]))
+        _drop_untargeted(res, cfg["plan"].get("variants") or {})
         if not light:
             res["plan_summaries"] = {m: v["summary"] for m, v in plan["models"].items()}
     if not light and len(cf) >= 3:

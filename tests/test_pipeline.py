@@ -301,3 +301,19 @@ def test_sweep_analysis_with_planning_writes_its_table_and_figure(full_run, tmp_
     for col in ("Opt.", "Regret (box)", "Viol. (cert.)", "Certified"):
         assert col in tex, col
     assert next(out.rglob("*sweep_budget*.pdf")).stat().st_size > 1000
+
+
+def test_untargeted_tube_statistics_are_not_reported_for_constraint_planners():
+    from icwm.analysis.report import _drop_untargeted
+    row = lambda: {"regret": 1.0, "plan_coverage": 0.2, "certificate_valid": 0.2}
+    res = {"plan": {"pooled": {v: row() for v in ("cp_ens", "cs_ens", "cs_sel")},
+                    "models": {"m": {v: row() for v in ("cp_ens", "cs_ens", "cs_sel")}}},
+           "coverage": {"models": {"m": {"plans": {"cp_ens": {}, "cs_ens": {}, "cs_sel": {}}}}}}
+    specs = {"cp_ens": {"kind": "conformal"}, "cs_ens": {"kind": "conformal", "space": "constraint"},
+             "cs_sel": {"kind": "conformal", "space": "constraint", "risk": "violation"}, "absent": {"space": "constraint"}}
+    _drop_untargeted(res, specs)
+    for r in (res["plan"]["pooled"], res["plan"]["models"]["m"]):
+        assert set(r["cp_ens"]) == {"regret", "plan_coverage", "certificate_valid"}
+        assert set(r["cs_ens"]) == {"regret", "plan_coverage"}
+        assert set(r["cs_sel"]) == {"regret"}
+    assert set(res["coverage"]["models"]["m"]["plans"]) == {"cp_ens", "cs_ens"}
