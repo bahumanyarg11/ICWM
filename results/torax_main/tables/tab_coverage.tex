@@ -1,0 +1,38 @@
+\begin{table}[t]
+\centering\small
+\caption{Empirical coverage of rollout tubes at target 0.90, torax\_main: on random programmes inside and outside the training action range, and on the planner's own plans (by variant).}
+\label{tab:coverage:torax_main}
+\begin{tabular}{llrrrl}
+\toprule
+Model & Scale & Random, in range & Random, out of range & Width & Planner plans \\
+\midrule
+Linear (DMDc) & const & 0.98 & 0.82 & 1.7 & cp\_const: 0.15 \\
+Linear (DMDc) & ens & 0.98 & 0.82 & 1.7 & cp\_ens: 0.15; cs\_ens: 0.57 \\
+Linear (DMDc) & knn & 0.97 & 0.81 & 1.4 & cp\_knn: 0.40 \\
+MLP (multi-step) & const & 0.99 & 0.79 & 0.66 & cp\_const: 0.54 \\
+MLP (multi-step) & ens & 0.97 & 0.83 & 0.2 & cp\_ens: 0.96; cp\_ens\_ltt: 0.96; cs\_ens: 0.85 \\
+MLP (multi-step) & knn & 0.99 & 0.81 & 0.56 & cp\_knn: 0.81 \\
+Deep Koopman & const & 1 & 0.8 & 0.72 & cp\_const: 0.35 \\
+Deep Koopman & ens & 0.98 & 0.81 & 0.21 & cp\_ens: 0.93; cp\_ens\_ltt: 0.98; cs\_ens: 0.83 \\
+Deep Koopman & knn & 1 & 0.8 & 0.57 & cp\_knn: 0.77 \\
+Prob. ensemble MLP & const & 1 & 0.78 & 1.8 & cp\_const: 0.00 \\
+Prob. ensemble MLP & ens & 0.96 & 0.82 & 0.33 & cp\_ens: 0.90; cp\_ens\_ltt: 0.95; cs\_ens: 0.79 \\
+Prob. ensemble MLP & knn & 0.99 & 0.78 & 1.5 & cp\_knn: 0.27 \\
+Prob. ensemble GRU & const & 1 & 0.8 & 0.64 & cp\_const: 0.31 \\
+Prob. ensemble GRU & ens & 0.98 & 0.81 & 0.22 & cp\_ens: 0.95; cp\_ens\_ltt: 0.96; cs\_ens: 0.80 \\
+Prob. ensemble GRU & knn & 0.99 & 0.8 & 0.53 & cp\_knn: 0.54 \\
+RSSM (Dreamer) & const & 0.99 & 0.81 & 0.53 & cp\_const: 0.39 \\
+RSSM (Dreamer) & ens & 0.99 & 0.79 & 0.19 & cp\_ens: 0.96; cp\_ens\_ltt: 0.97; cs\_ens: 0.84 \\
+RSSM (Dreamer) & knn & 0.99 & 0.8 & 0.42 & cp\_knn: 0.58 \\
+Transformer & const & 0.99 & 0.8 & 0.61 & cp\_const: 0.44 \\
+Transformer & ens & 0.97 & 0.82 & 0.16 & cp\_ens: 0.95; cp\_ens\_ltt: 0.95; cs\_ens: 0.86 \\
+Transformer & knn & 0.99 & 0.79 & 0.48 & cp\_knn: 0.68 \\
+Neural operator (time) & const & 0.99 & 0.79 & 0.65 & cp\_const: 0.49 \\
+Neural operator (time) & ens & 0.97 & 0.82 & 0.23 & cp\_ens: 0.90; cp\_ens\_ltt: 0.97; cs\_ens: 0.70 \\
+Neural operator (time) & knn & 0.99 & 0.8 & 0.5 & cp\_knn: 0.72 \\
+Neural operator (space) & const & 0.99 & 0.8 & 0.52 & cp\_const: 0.57 \\
+Neural operator (space) & ens & 0.97 & 0.82 & 0.17 & cp\_ens: 0.97; cp\_ens\_ltt: 0.97; cs\_ens: 0.88 \\
+Neural operator (space) & knn & 0.99 & 0.8 & 0.41 & cp\_knn: 0.77 \\
+\bottomrule
+\end{tabular}
+\end{table}

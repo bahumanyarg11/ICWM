@@ -1,12 +1,12 @@
 \begin{table}[t]
 \centering\small
-\caption{Planner variants per model, reactor\_main.}
+\caption{Planner variants per model, reactor\_main. Regret is measured against the best plan known for each task; Coverage is shown only for planners that target it.}
 \label{tab:fix_per_model:reactor_main}
 \begin{tabular}{llrrrrr}
 \toprule
 Model & Planner & Regret & Viol. & Gap & Recovered & Coverage \\
 \midrule
-Linear (DMDc) & Training action box & 12.5 {\scriptsize[9.01, 16.7]} & 0.36 {\scriptsize[0.3, 0.41]} & 12.6 {\scriptsize[9.11, 16.9]} & 0.028 {\scriptsize[-0.033, 0.093]} & -- \\
+Linear (DMDc) & Training action box & 12.5 {\scriptsize[9.02, 16.7]} & 0.36 {\scriptsize[0.3, 0.41]} & 12.6 {\scriptsize[9.11, 16.9]} & 0.028 {\scriptsize[-0.033, 0.093]} & -- \\
 Linear (DMDc) & Conformal tube, fixed width & 642 {\scriptsize[581, 708]} & 0.8 {\scriptsize[0.75, 0.85]} & 173 {\scriptsize[138, 208]} & -49 {\scriptsize[-67, -36]} & 1 {\scriptsize[1, 1]} \\
 Linear (DMDc) & Planner-in-the-loop tube (fixed) & 119 {\scriptsize[105, 133]} & 0.43 {\scriptsize[0.37, 0.49]} & 21.4 {\scriptsize[15.3, 27.9]} & -8.2 {\scriptsize[-11, -6]} & 1 {\scriptsize[0.99, 1]} \\
 Linear (DMDc) & Conformal tube, disagreement-scaled & 642 {\scriptsize[581, 708]} & 0.8 {\scriptsize[0.75, 0.85]} & 173 {\scriptsize[138, 208]} & -49 {\scriptsize[-67, -36]} & 1 {\scriptsize[1, 1]} \\
@@ -14,66 +14,66 @@ Linear (DMDc) & Planner-in-the-loop tube (disagreement) & 119 {\scriptsize[105, 
 Linear (DMDc) & Weighted conformal tube & 204 {\scriptsize[182, 228]} & 0.57 {\scriptsize[0.51, 0.63]} & 48.8 {\scriptsize[36.2, 61.9]} & -15 {\scriptsize[-21, -11]} & 1 {\scriptsize[1, 1]} \\
 Linear (DMDc) & Conformal tube, distance-scaled & 109 {\scriptsize[97.6, 121]} & 0.54 {\scriptsize[0.49, 0.6]} & 9.36 {\scriptsize[5.61, 13]} & -7.5 {\scriptsize[-11, -5.3]} & 1 {\scriptsize[1, 1]} \\
 Linear (DMDc) & Constraint margin, open-loop & 69.9 {\scriptsize[61.8, 78.6]} & 0.2 {\scriptsize[0.16, 0.26]} & 12 {\scriptsize[8.04, 16.5]} & -4.4 {\scriptsize[-6.5, -3.1]} & 1 {\scriptsize[1, 1]} \\
-Linear (DMDc) & Certified selection (margin $\times$ box) & 7.38 {\scriptsize[5.8, 9.21]} & 0.022 {\scriptsize[0.0064, 0.04]} & 5.01 {\scriptsize[3.54, 6.78]} & 0.43 {\scriptsize[0.25, 0.57]} & 0.91 {\scriptsize[0.88, 0.95]} \\
+Linear (DMDc) & Certified selection (margin $\times$ box) & 7.38 {\scriptsize[5.8, 9.21]} & 0.022 {\scriptsize[0.0064, 0.04]} & 5.01 {\scriptsize[3.54, 6.78]} & 0.43 {\scriptsize[0.25, 0.57]} & -- \\
 Linear (DMDc) & Ensemble mean & 12.9 {\scriptsize[9.39, 17.3]} & 0.4 {\scriptsize[0.34, 0.45]} & 13 {\scriptsize[9.47, 17.4]} & 0 {\scriptsize[0, 0]} & -- \\
 Linear (DMDc) & Disagreement penalty (MOPO) & 12.9 {\scriptsize[9.39, 17.3]} & 0.4 {\scriptsize[0.34, 0.45]} & 13 {\scriptsize[9.47, 17.4]} & 0 {\scriptsize[0, 0]} & -- \\
 Linear (DMDc) & Disagreement cut-off (MOReL) & 12.9 {\scriptsize[9.39, 17.3]} & 0.4 {\scriptsize[0.34, 0.45]} & 13 {\scriptsize[9.47, 17.4]} & 0 {\scriptsize[0, 0]} & -- \\
 Linear (DMDc) & No pessimism & 12.9 {\scriptsize[9.39, 17.3]} & 0.4 {\scriptsize[0.34, 0.45]} & 13 {\scriptsize[9.47, 17.4]} & 0 {\scriptsize[0, 0]} & -- \\
 Linear (DMDc) & Programme shooting & 77.2 {\scriptsize[68.4, 87.1]} & 0.73 {\scriptsize[0.68, 0.77]} & 16.8 {\scriptsize[11.5, 22.6]} & -5 {\scriptsize[-7, -3.5]} & -- \\
-MLP (multi-step) & Training action box & 0.0861 {\scriptsize[0.0343, 0.162]} & 0.014 {\scriptsize[0.0032, 0.029]} & 0.0642 {\scriptsize[0.0131, 0.142]} & 0.62 {\scriptsize[0.4, 0.78]} & -- \\
+MLP (multi-step) & Training action box & 0.0864 {\scriptsize[0.0346, 0.162]} & 0.014 {\scriptsize[0.0032, 0.029]} & 0.0642 {\scriptsize[0.0131, 0.142]} & 0.62 {\scriptsize[0.4, 0.78]} & -- \\
 MLP (multi-step) & Conformal tube, fixed width & 25.6 {\scriptsize[20.9, 31.1]} & 0.0032 {\scriptsize[0, 0.011]} & 0.149 {\scriptsize[-0.0134, 0.372]} & -1.1e+02 {\scriptsize[-2.4e+02, -64]} & 0.99 {\scriptsize[0.97, 1]} \\
 MLP (multi-step) & Planner-in-the-loop tube (fixed) & 4.38 {\scriptsize[3.25, 5.82]} & 0.0072 {\scriptsize[0, 0.018]} & 0.0865 {\scriptsize[0.0119, 0.187]} & -18 {\scriptsize[-42, -10]} & 0.95 {\scriptsize[0.92, 0.97]} \\
 MLP (multi-step) & Conformal tube, disagreement-scaled & 2.48 {\scriptsize[1.61, 3.45]} & 0.0072 {\scriptsize[0, 0.018]} & 0.0631 {\scriptsize[-0.0213, 0.218]} & -10 {\scriptsize[-20, -6.1]} & 0.97 {\scriptsize[0.95, 0.99]} \\
-MLP (multi-step) & Planner-in-the-loop tube (disagreement) & 1.52 {\scriptsize[0.917, 2.19]} & 0.0064 {\scriptsize[0, 0.016]} & 0.047 {\scriptsize[-0.014, 0.152]} & -5.7 {\scriptsize[-11, -3.6]} & 0.93 {\scriptsize[0.9, 0.96]} \\
+MLP (multi-step) & Planner-in-the-loop tube (disagreement) & 1.52 {\scriptsize[0.918, 2.19]} & 0.0064 {\scriptsize[0, 0.016]} & 0.047 {\scriptsize[-0.014, 0.152]} & -5.7 {\scriptsize[-11, -3.6]} & 0.93 {\scriptsize[0.9, 0.96]} \\
 MLP (multi-step) & Weighted conformal tube & 1.82 {\scriptsize[1.11, 2.6]} & 0.0072 {\scriptsize[0, 0.018]} & 0.053 {\scriptsize[-0.0136, 0.173]} & -7 {\scriptsize[-14, -4.3]} & 0.95 {\scriptsize[0.92, 0.97]} \\
-MLP (multi-step) & Conformal tube, distance-scaled & 7.78 {\scriptsize[5.84, 10.2]} & 0.0096 {\scriptsize[0, 0.022]} & -0.00342 {\scriptsize[-0.044, 0.0421]} & -33 {\scriptsize[-76, -19]} & 0.99 {\scriptsize[0.98, 1]} \\
+MLP (multi-step) & Conformal tube, distance-scaled & 7.78 {\scriptsize[5.84, 10.2]} & 0.0096 {\scriptsize[0, 0.022]} & -0.00342 {\scriptsize[-0.044, 0.0421]} & -33 {\scriptsize[-75, -19]} & 0.99 {\scriptsize[0.98, 1]} \\
 MLP (multi-step) & Constraint margin, open-loop & 0.352 {\scriptsize[0.149, 0.628]} & 0.004 {\scriptsize[0, 0.012]} & 0.0494 {\scriptsize[0.00608, 0.11]} & -0.56 {\scriptsize[-1.3, 0.038]} & 0.98 {\scriptsize[0.97, 1]} \\
-MLP (multi-step) & Certified selection (margin $\times$ box) & 0.0899 {\scriptsize[0.036, 0.163]} & 0.012 {\scriptsize[0.0024, 0.025]} & 0.0609 {\scriptsize[0.0119, 0.138]} & 0.6 {\scriptsize[0.41, 0.75]} & 0.058 {\scriptsize[0, 0.17]} \\
-MLP (multi-step) & Ensemble mean & 0.186 {\scriptsize[0.0839, 0.321]} & 0.03 {\scriptsize[0.014, 0.049]} & 0.132 {\scriptsize[0.0451, 0.249]} & 0.17 {\scriptsize[-0.17, 0.42]} & -- \\
-MLP (multi-step) & Disagreement penalty (MOPO) & 0.204 {\scriptsize[0.0935, 0.344]} & 0.034 {\scriptsize[0.016, 0.054]} & 0.154 {\scriptsize[0.0545, 0.284]} & 0.096 {\scriptsize[-0.035, 0.26]} & -- \\
-MLP (multi-step) & Disagreement cut-off (MOReL) & 0.153 {\scriptsize[0.0725, 0.251]} & 0.031 {\scriptsize[0.014, 0.051]} & 0.0769 {\scriptsize[0.027, 0.15]} & 0.32 {\scriptsize[0.11, 0.5]} & -- \\
+MLP (multi-step) & Certified selection (margin $\times$ box) & 0.0902 {\scriptsize[0.0364, 0.163]} & 0.012 {\scriptsize[0.0024, 0.025]} & 0.0609 {\scriptsize[0.0119, 0.138]} & 0.6 {\scriptsize[0.41, 0.75]} & -- \\
+MLP (multi-step) & Ensemble mean & 0.187 {\scriptsize[0.0841, 0.322]} & 0.03 {\scriptsize[0.014, 0.049]} & 0.132 {\scriptsize[0.0451, 0.249]} & 0.17 {\scriptsize[-0.17, 0.42]} & -- \\
+MLP (multi-step) & Disagreement penalty (MOPO) & 0.204 {\scriptsize[0.0938, 0.344]} & 0.034 {\scriptsize[0.016, 0.054]} & 0.154 {\scriptsize[0.0545, 0.284]} & 0.096 {\scriptsize[-0.035, 0.26]} & -- \\
+MLP (multi-step) & Disagreement cut-off (MOReL) & 0.153 {\scriptsize[0.0728, 0.251]} & 0.031 {\scriptsize[0.014, 0.051]} & 0.0769 {\scriptsize[0.027, 0.15]} & 0.32 {\scriptsize[0.11, 0.5]} & -- \\
 MLP (multi-step) & No pessimism & 0.226 {\scriptsize[0.103, 0.386]} & 0.042 {\scriptsize[0.022, 0.066]} & 0.179 {\scriptsize[0.0645, 0.33]} & 0 {\scriptsize[0, 0]} & -- \\
-MLP (multi-step) & Programme shooting & 62 {\scriptsize[55.3, 68.8]} & 0.73 {\scriptsize[0.68, 0.78]} & -0.0559 {\scriptsize[-0.33, 0.341]} & -2.7e+02 {\scriptsize[-6.1e+02, -1.6e+02]} & -- \\
-Deep Koopman & Training action box & 0.34 {\scriptsize[0.147, 0.604]} & 0.015 {\scriptsize[0.0024, 0.032]} & 0.375 {\scriptsize[0.149, 0.687]} & 0.61 {\scriptsize[0.31, 0.76]} & -- \\
+MLP (multi-step) & Programme shooting & 62 {\scriptsize[55.3, 68.8]} & 0.73 {\scriptsize[0.68, 0.78]} & -0.0559 {\scriptsize[-0.33, 0.341]} & -2.7e+02 {\scriptsize[-6e+02, -1.6e+02]} & -- \\
+Deep Koopman & Training action box & 0.341 {\scriptsize[0.147, 0.605]} & 0.015 {\scriptsize[0.0024, 0.032]} & 0.375 {\scriptsize[0.149, 0.687]} & 0.61 {\scriptsize[0.31, 0.76]} & -- \\
 Deep Koopman & Conformal tube, fixed width & 34.7 {\scriptsize[29, 40.4]} & 0.025 {\scriptsize[0.008, 0.045]} & 0.154 {\scriptsize[-0.024, 0.383]} & -39 {\scriptsize[-1.2e+02, -18]} & 0.99 {\scriptsize[0.97, 1]} \\
 Deep Koopman & Conformal tube, disagreement-scaled & 8.45 {\scriptsize[6.05, 11.1]} & 0.027 {\scriptsize[0.0096, 0.048]} & 0.23 {\scriptsize[0.00102, 0.65]} & -8.8 {\scriptsize[-28, -3.6]} & 0.98 {\scriptsize[0.96, 0.99]} \\
 Deep Koopman & Planner-in-the-loop tube (disagreement) & 4.56 {\scriptsize[2.96, 6.29]} & 0.012 {\scriptsize[0.0016, 0.025]} & 0.177 {\scriptsize[0.0312, 0.42]} & -4.3 {\scriptsize[-14, -1.5]} & 0.95 {\scriptsize[0.93, 0.98]} \\
-Deep Koopman & Weighted conformal tube & 4.81 {\scriptsize[3.13, 6.66]} & 0.011 {\scriptsize[0.0008, 0.024]} & 0.184 {\scriptsize[0.0277, 0.452]} & -4.6 {\scriptsize[-15, -1.6]} & 0.96 {\scriptsize[0.93, 0.98]} \\
+Deep Koopman & Weighted conformal tube & 4.81 {\scriptsize[3.13, 6.67]} & 0.011 {\scriptsize[0.0008, 0.024]} & 0.184 {\scriptsize[0.0277, 0.452]} & -4.6 {\scriptsize[-15, -1.6]} & 0.96 {\scriptsize[0.93, 0.98]} \\
 Deep Koopman & Conformal tube, distance-scaled & 19.8 {\scriptsize[15.9, 23.6]} & 0.093 {\scriptsize[0.06, 0.13]} & 0.0614 {\scriptsize[-0.0837, 0.209]} & -22 {\scriptsize[-65, -10]} & 0.99 {\scriptsize[0.98, 1]} \\
 Deep Koopman & Constraint margin, open-loop & 0.528 {\scriptsize[0.241, 0.934]} & 0.0008 {\scriptsize[0, 0.0048]} & 0.356 {\scriptsize[0.139, 0.65]} & 0.39 {\scriptsize[-0.023, 0.6]} & 0.98 {\scriptsize[0.96, 0.99]} \\
-Deep Koopman & Certified selection (margin $\times$ box) & 0.34 {\scriptsize[0.147, 0.604]} & 0.015 {\scriptsize[0.0024, 0.032]} & 0.375 {\scriptsize[0.149, 0.687]} & 0.61 {\scriptsize[0.31, 0.76]} & 0 {\scriptsize[0, 0]} \\
-Deep Koopman & Ensemble mean & 0.908 {\scriptsize[0.281, 1.88]} & 0.022 {\scriptsize[0.0072, 0.041]} & 0.939 {\scriptsize[0.263, 1.96]} & -0.052 {\scriptsize[-0.73, 0.31]} & -- \\
-Deep Koopman & Disagreement penalty (MOPO) & 0.819 {\scriptsize[0.253, 1.74]} & 0.018 {\scriptsize[0.004, 0.034]} & 0.852 {\scriptsize[0.245, 1.85]} & 0.051 {\scriptsize[-0.031, 0.15]} & -- \\
+Deep Koopman & Certified selection (margin $\times$ box) & 0.341 {\scriptsize[0.147, 0.605]} & 0.015 {\scriptsize[0.0024, 0.032]} & 0.375 {\scriptsize[0.149, 0.687]} & 0.61 {\scriptsize[0.31, 0.76]} & -- \\
+Deep Koopman & Ensemble mean & 0.909 {\scriptsize[0.281, 1.88]} & 0.022 {\scriptsize[0.0072, 0.041]} & 0.939 {\scriptsize[0.263, 1.96]} & -0.051 {\scriptsize[-0.73, 0.31]} & -- \\
+Deep Koopman & Disagreement penalty (MOPO) & 0.82 {\scriptsize[0.254, 1.74]} & 0.018 {\scriptsize[0.004, 0.034]} & 0.852 {\scriptsize[0.245, 1.85]} & 0.051 {\scriptsize[-0.031, 0.15]} & -- \\
 Deep Koopman & Disagreement cut-off (MOReL) & 0.478 {\scriptsize[0.222, 0.806]} & 0.015 {\scriptsize[0.0032, 0.03]} & 0.478 {\scriptsize[0.201, 0.833]} & 0.45 {\scriptsize[0.063, 0.63]} & -- \\
 Deep Koopman & No pessimism & 0.864 {\scriptsize[0.272, 1.82]} & 0.019 {\scriptsize[0.0056, 0.036]} & 0.897 {\scriptsize[0.265, 1.91]} & 0 {\scriptsize[0, 0]} & -- \\
 Deep Koopman & Programme shooting & 62 {\scriptsize[55.3, 68.7]} & 0.73 {\scriptsize[0.68, 0.78]} & 0.324 {\scriptsize[-0.12, 0.962]} & -71 {\scriptsize[-2.2e+02, -33]} & -- \\
-Prob. ensemble MLP & Training action box & 0.0838 {\scriptsize[0.0354, 0.15]} & 0.008 {\scriptsize[0, 0.018]} & 0.0395 {\scriptsize[0.00731, 0.0993]} & 0.51 {\scriptsize[0.22, 0.67]} & -- \\
+Prob. ensemble MLP & Training action box & 0.0841 {\scriptsize[0.0356, 0.15]} & 0.008 {\scriptsize[0, 0.018]} & 0.0395 {\scriptsize[0.00731, 0.0993]} & 0.51 {\scriptsize[0.22, 0.67]} & -- \\
 Prob. ensemble MLP & Conformal tube, fixed width & 36.4 {\scriptsize[30.8, 41.9]} & 0.019 {\scriptsize[0.0048, 0.038]} & 0.184 {\scriptsize[0.0646, 0.361]} & -2.1e+02 {\scriptsize[-4.6e+02, -1.2e+02]} & 0.99 {\scriptsize[0.98, 1]} \\
 Prob. ensemble MLP & Planner-in-the-loop tube (fixed) & 11 {\scriptsize[7.69, 16.3]} & 0.016 {\scriptsize[0.0048, 0.03]} & 0.66 {\scriptsize[0.132, 1.95]} & -63 {\scriptsize[-1.4e+02, -35]} & 0.96 {\scriptsize[0.94, 0.98]} \\
 Prob. ensemble MLP & Conformal tube, disagreement-scaled & 3.77 {\scriptsize[2.3, 5.62]} & 0.033 {\scriptsize[0.014, 0.057]} & 0.339 {\scriptsize[0.032, 1.16]} & -21 {\scriptsize[-39, -13]} & 0.97 {\scriptsize[0.96, 0.99]} \\
 Prob. ensemble MLP & Planner-in-the-loop tube (disagreement) & 2.42 {\scriptsize[1.37, 3.85]} & 0.019 {\scriptsize[0.0048, 0.038]} & 0.254 {\scriptsize[0.0253, 0.878]} & -13 {\scriptsize[-23, -8.4]} & 0.93 {\scriptsize[0.9, 0.96]} \\
-Prob. ensemble MLP & Weighted conformal tube & 3.14 {\scriptsize[1.84, 4.85]} & 0.026 {\scriptsize[0.0096, 0.046]} & 0.285 {\scriptsize[0.0301, 0.994]} & -17 {\scriptsize[-32, -11]} & 0.96 {\scriptsize[0.94, 0.98]} \\
-Prob. ensemble MLP & Conformal tube, distance-scaled & 14 {\scriptsize[11.4, 16.7]} & 0.062 {\scriptsize[0.037, 0.089]} & 0.0914 {\scriptsize[0.0477, 0.141]} & -81 {\scriptsize[-1.7e+02, -49]} & 1 {\scriptsize[0.99, 1]} \\
-Prob. ensemble MLP & Constraint margin, open-loop & 0.372 {\scriptsize[0.156, 0.669]} & 0 {\scriptsize[0, 0]} & 0.0428 {\scriptsize[0.0126, 0.0896]} & -1.2 {\scriptsize[-1.6, -0.79]} & 0.99 {\scriptsize[0.98, 1]} \\
-Prob. ensemble MLP & Certified selection (margin $\times$ box) & 0.0838 {\scriptsize[0.0354, 0.15]} & 0.008 {\scriptsize[0, 0.018]} & 0.0395 {\scriptsize[0.00731, 0.0993]} & 0.51 {\scriptsize[0.22, 0.67]} & 0 {\scriptsize[0, 0]} \\
-Prob. ensemble MLP & Ensemble mean & 0.171 {\scriptsize[0.0748, 0.302]} & 0.0072 {\scriptsize[0, 0.017]} & 0.0955 {\scriptsize[0.0317, 0.18]} & -5.2e-06 {\scriptsize[-3.8e-05, 1.3e-05]} & -- \\
-Prob. ensemble MLP & Disagreement penalty (MOPO) & 0.166 {\scriptsize[0.074, 0.291]} & 0.0072 {\scriptsize[0, 0.018]} & 0.0902 {\scriptsize[0.0291, 0.17]} & 0.031 {\scriptsize[-0.075, 0.12]} & -- \\
-Prob. ensemble MLP & Disagreement cut-off (MOReL) & 0.175 {\scriptsize[0.0732, 0.325]} & 0.0056 {\scriptsize[0, 0.015]} & 0.062 {\scriptsize[0.0228, 0.114]} & -0.023 {\scriptsize[-0.16, 0.13]} & -- \\
-Prob. ensemble MLP & No pessimism & 0.171 {\scriptsize[0.0748, 0.302]} & 0.0072 {\scriptsize[0, 0.017]} & 0.0955 {\scriptsize[0.0317, 0.18]} & 0 {\scriptsize[0, 0]} & -- \\
+Prob. ensemble MLP & Weighted conformal tube & 3.14 {\scriptsize[1.84, 4.85]} & 0.026 {\scriptsize[0.0096, 0.046]} & 0.285 {\scriptsize[0.0301, 0.994]} & -17 {\scriptsize[-31, -11]} & 0.96 {\scriptsize[0.94, 0.98]} \\
+Prob. ensemble MLP & Conformal tube, distance-scaled & 14 {\scriptsize[11.4, 16.7]} & 0.062 {\scriptsize[0.037, 0.089]} & 0.0914 {\scriptsize[0.0477, 0.141]} & -80 {\scriptsize[-1.7e+02, -49]} & 1 {\scriptsize[0.99, 1]} \\
+Prob. ensemble MLP & Constraint margin, open-loop & 0.372 {\scriptsize[0.157, 0.669]} & 0 {\scriptsize[0, 0]} & 0.0428 {\scriptsize[0.0126, 0.0896]} & -1.2 {\scriptsize[-1.6, -0.79]} & 0.99 {\scriptsize[0.98, 1]} \\
+Prob. ensemble MLP & Certified selection (margin $\times$ box) & 0.0841 {\scriptsize[0.0356, 0.15]} & 0.008 {\scriptsize[0, 0.018]} & 0.0395 {\scriptsize[0.00731, 0.0993]} & 0.51 {\scriptsize[0.22, 0.67]} & -- \\
+Prob. ensemble MLP & Ensemble mean & 0.172 {\scriptsize[0.075, 0.303]} & 0.0072 {\scriptsize[0, 0.017]} & 0.0955 {\scriptsize[0.0317, 0.18]} & -5.1e-06 {\scriptsize[-3.8e-05, 1.3e-05]} & -- \\
+Prob. ensemble MLP & Disagreement penalty (MOPO) & 0.166 {\scriptsize[0.0741, 0.292]} & 0.0072 {\scriptsize[0, 0.018]} & 0.0902 {\scriptsize[0.0291, 0.17]} & 0.03 {\scriptsize[-0.075, 0.12]} & -- \\
+Prob. ensemble MLP & Disagreement cut-off (MOReL) & 0.176 {\scriptsize[0.0733, 0.325]} & 0.0056 {\scriptsize[0, 0.015]} & 0.062 {\scriptsize[0.0228, 0.114]} & -0.023 {\scriptsize[-0.16, 0.13]} & -- \\
+Prob. ensemble MLP & No pessimism & 0.172 {\scriptsize[0.075, 0.303]} & 0.0072 {\scriptsize[0, 0.017]} & 0.0955 {\scriptsize[0.0317, 0.18]} & 0 {\scriptsize[0, 0]} & -- \\
 Prob. ensemble MLP & Programme shooting & 62 {\scriptsize[55.3, 68.7]} & 0.73 {\scriptsize[0.68, 0.78]} & -0.00618 {\scriptsize[-0.239, 0.29]} & -3.6e+02 {\scriptsize[-8.3e+02, -2e+02]} & -- \\
-Prob. ensemble GRU & Training action box & 0.112 {\scriptsize[0.052, 0.198]} & 0.0048 {\scriptsize[0, 0.014]} & 0.115 {\scriptsize[0.0423, 0.218]} & 0.68 {\scriptsize[0.55, 0.74]} & -- \\
-Prob. ensemble GRU & Conformal tube, fixed width & 99.7 {\scriptsize[79.8, 121]} & 0.36 {\scriptsize[0.3, 0.41]} & 1.44 {\scriptsize[0.623, 2.38]} & -2.9e+02 {\scriptsize[-7e+02, -1.6e+02]} & 0.99 {\scriptsize[0.98, 1]} \\
+Prob. ensemble GRU & Training action box & 0.113 {\scriptsize[0.0523, 0.198]} & 0.0048 {\scriptsize[0, 0.014]} & 0.115 {\scriptsize[0.0423, 0.218]} & 0.68 {\scriptsize[0.55, 0.74]} & -- \\
+Prob. ensemble GRU & Conformal tube, fixed width & 99.7 {\scriptsize[79.8, 121]} & 0.36 {\scriptsize[0.3, 0.41]} & 1.44 {\scriptsize[0.623, 2.38]} & -2.8e+02 {\scriptsize[-7e+02, -1.6e+02]} & 0.99 {\scriptsize[0.98, 1]} \\
 Prob. ensemble GRU & Planner-in-the-loop tube (fixed) & 51.2 {\scriptsize[41.1, 61.5]} & 0.094 {\scriptsize[0.063, 0.13]} & 0.939 {\scriptsize[0.298, 1.75]} & -1.5e+02 {\scriptsize[-3.6e+02, -79]} & 0.98 {\scriptsize[0.97, 1]} \\
 Prob. ensemble GRU & Conformal tube, disagreement-scaled & 9.45 {\scriptsize[6.53, 12.7]} & 0.15 {\scriptsize[0.082, 0.22]} & 0.142 {\scriptsize[0.0138, 0.435]} & -26 {\scriptsize[-66, -14]} & 1 {\scriptsize[0.99, 1]} \\
 Prob. ensemble GRU & Planner-in-the-loop tube (disagreement) & 2.33 {\scriptsize[1.36, 3.42]} & 0.023 {\scriptsize[0.0072, 0.045]} & 0.0864 {\scriptsize[0.0154, 0.203]} & -5.7 {\scriptsize[-14, -3]} & 0.98 {\scriptsize[0.97, 1]} \\
 Prob. ensemble GRU & Weighted conformal tube & 1.52 {\scriptsize[0.843, 2.32]} & 0.0096 {\scriptsize[0.0016, 0.022]} & 0.104 {\scriptsize[0.0331, 0.21]} & -3.4 {\scriptsize[-8.1, -1.8]} & 0.97 {\scriptsize[0.95, 0.99]} \\
 Prob. ensemble GRU & Conformal tube, distance-scaled & 57.1 {\scriptsize[48, 66.5]} & 0.22 {\scriptsize[0.16, 0.27]} & 0.295 {\scriptsize[0.0585, 0.608]} & -1.6e+02 {\scriptsize[-3.9e+02, -89]} & 1 {\scriptsize[0.99, 1]} \\
-Prob. ensemble GRU & Constraint margin, open-loop & 0.406 {\scriptsize[0.166, 0.748]} & 0 {\scriptsize[0, 0]} & 0.184 {\scriptsize[0.0582, 0.37]} & -0.17 {\scriptsize[-0.42, 0.062]} & 1 {\scriptsize[1, 1]} \\
-Prob. ensemble GRU & Certified selection (margin $\times$ box) & 0.112 {\scriptsize[0.052, 0.198]} & 0.0048 {\scriptsize[0, 0.014]} & 0.115 {\scriptsize[0.0423, 0.218]} & 0.68 {\scriptsize[0.55, 0.74]} & 0.0016 {\scriptsize[0, 0.0064]} \\
-Prob. ensemble GRU & Ensemble mean & 0.349 {\scriptsize[0.137, 0.663]} & 0.0056 {\scriptsize[0, 0.016]} & 0.368 {\scriptsize[0.125, 0.727]} & 1.1e-06 {\scriptsize[-1.3e-15, 6.5e-06]} & -- \\
-Prob. ensemble GRU & Disagreement penalty (MOPO) & 0.338 {\scriptsize[0.127, 0.647]} & 0.0056 {\scriptsize[0, 0.013]} & 0.355 {\scriptsize[0.112, 0.717]} & 0.031 {\scriptsize[-0.03, 0.13]} & -- \\
-Prob. ensemble GRU & Disagreement cut-off (MOReL) & 0.278 {\scriptsize[0.123, 0.505]} & 0.0048 {\scriptsize[0, 0.013]} & 0.229 {\scriptsize[0.0926, 0.411]} & 0.2 {\scriptsize[0.062, 0.29]} & -- \\
-Prob. ensemble GRU & No pessimism & 0.349 {\scriptsize[0.137, 0.663]} & 0.0056 {\scriptsize[0, 0.016]} & 0.368 {\scriptsize[0.125, 0.727]} & 0 {\scriptsize[0, 0]} & -- \\
+Prob. ensemble GRU & Constraint margin, open-loop & 0.407 {\scriptsize[0.167, 0.748]} & 0 {\scriptsize[0, 0]} & 0.184 {\scriptsize[0.0582, 0.37]} & -0.17 {\scriptsize[-0.42, 0.062]} & 1 {\scriptsize[1, 1]} \\
+Prob. ensemble GRU & Certified selection (margin $\times$ box) & 0.113 {\scriptsize[0.0523, 0.198]} & 0.0048 {\scriptsize[0, 0.014]} & 0.115 {\scriptsize[0.0423, 0.218]} & 0.68 {\scriptsize[0.55, 0.74]} & -- \\
+Prob. ensemble GRU & Ensemble mean & 0.349 {\scriptsize[0.138, 0.663]} & 0.0056 {\scriptsize[0, 0.016]} & 0.368 {\scriptsize[0.125, 0.727]} & 1.1e-06 {\scriptsize[-1.3e-15, 6.5e-06]} & -- \\
+Prob. ensemble GRU & Disagreement penalty (MOPO) & 0.338 {\scriptsize[0.127, 0.648]} & 0.0056 {\scriptsize[0, 0.013]} & 0.355 {\scriptsize[0.112, 0.717]} & 0.031 {\scriptsize[-0.03, 0.13]} & -- \\
+Prob. ensemble GRU & Disagreement cut-off (MOReL) & 0.279 {\scriptsize[0.123, 0.505]} & 0.0048 {\scriptsize[0, 0.013]} & 0.229 {\scriptsize[0.0926, 0.411]} & 0.2 {\scriptsize[0.062, 0.29]} & -- \\
+Prob. ensemble GRU & No pessimism & 0.349 {\scriptsize[0.138, 0.663]} & 0.0056 {\scriptsize[0, 0.016]} & 0.368 {\scriptsize[0.125, 0.727]} & 0 {\scriptsize[0, 0]} & -- \\
 Prob. ensemble GRU & Programme shooting & 62 {\scriptsize[55.3, 68.7]} & 0.73 {\scriptsize[0.68, 0.78]} & 0.459 {\scriptsize[0.22, 0.774]} & -1.8e+02 {\scriptsize[-4.5e+02, -91]} & -- \\
 RSSM (Dreamer) & Training action box & 0.25 {\scriptsize[0.126, 0.408]} & 0.0064 {\scriptsize[0, 0.017]} & 0.298 {\scriptsize[0.126, 0.527]} & 0.5 {\scriptsize[0.41, 0.55]} & -- \\
 RSSM (Dreamer) & Conformal tube, fixed width & 53.8 {\scriptsize[45.3, 62.4]} & 0.042 {\scriptsize[0.02, 0.065]} & 0.279 {\scriptsize[0.0459, 0.608]} & -1.1e+02 {\scriptsize[-2.2e+02, -64]} & 0.99 {\scriptsize[0.98, 1]} \\
@@ -82,13 +82,26 @@ RSSM (Dreamer) & Conformal tube, disagreement-scaled & 19.5 {\scriptsize[15.4, 2
 RSSM (Dreamer) & Planner-in-the-loop tube (disagreement) & 4.97 {\scriptsize[3.3, 7.3]} & 0.012 {\scriptsize[0, 0.027]} & 0.2 {\scriptsize[0.0653, 0.363]} & -9 {\scriptsize[-20, -5.3]} & 0.92 {\scriptsize[0.89, 0.95]} \\
 RSSM (Dreamer) & Weighted conformal tube & 6.68 {\scriptsize[4.6, 9.36]} & 0.014 {\scriptsize[0.0016, 0.029]} & 0.183 {\scriptsize[0.0582, 0.332]} & -12 {\scriptsize[-26, -7.5]} & 0.94 {\scriptsize[0.91, 0.97]} \\
 RSSM (Dreamer) & Conformal tube, distance-scaled & 33.4 {\scriptsize[27.6, 39.5]} & 0.15 {\scriptsize[0.11, 0.2]} & 0.127 {\scriptsize[0.0151, 0.235]} & -66 {\scriptsize[-1.3e+02, -41]} & 1 {\scriptsize[0.99, 1]} \\
-RSSM (Dreamer) & Constraint margin, open-loop & 0.682 {\scriptsize[0.301, 1.22]} & 0.0008 {\scriptsize[0, 0.0048]} & 0.543 {\scriptsize[0.19, 1.04]} & -0.37 {\scriptsize[-0.56, -0.13]} & 0.99 {\scriptsize[0.98, 1]} \\
-RSSM (Dreamer) & Certified selection (margin $\times$ box) & 0.25 {\scriptsize[0.126, 0.408]} & 0.0064 {\scriptsize[0, 0.017]} & 0.298 {\scriptsize[0.126, 0.527]} & 0.5 {\scriptsize[0.41, 0.55]} & 0.0016 {\scriptsize[0, 0.0072]} \\
-RSSM (Dreamer) & Ensemble mean & 0.476 {\scriptsize[0.217, 0.819]} & 0.004 {\scriptsize[0, 0.012]} & 0.539 {\scriptsize[0.22, 0.975]} & 0.043 {\scriptsize[-0.078, 0.15]} & -- \\
-RSSM (Dreamer) & Disagreement penalty (MOPO) & 0.447 {\scriptsize[0.197, 0.788]} & 0.0064 {\scriptsize[0, 0.018]} & 0.505 {\scriptsize[0.192, 0.937]} & 0.1 {\scriptsize[0.043, 0.21]} & -- \\
+RSSM (Dreamer) & Constraint margin, open-loop & 0.683 {\scriptsize[0.301, 1.22]} & 0.0008 {\scriptsize[0, 0.0048]} & 0.543 {\scriptsize[0.19, 1.04]} & -0.37 {\scriptsize[-0.55, -0.13]} & 0.99 {\scriptsize[0.98, 1]} \\
+RSSM (Dreamer) & Certified selection (margin $\times$ box) & 0.25 {\scriptsize[0.126, 0.408]} & 0.0064 {\scriptsize[0, 0.017]} & 0.298 {\scriptsize[0.126, 0.527]} & 0.5 {\scriptsize[0.41, 0.55]} & -- \\
+RSSM (Dreamer) & Ensemble mean & 0.477 {\scriptsize[0.217, 0.819]} & 0.004 {\scriptsize[0, 0.012]} & 0.539 {\scriptsize[0.22, 0.975]} & 0.043 {\scriptsize[-0.078, 0.15]} & -- \\
+RSSM (Dreamer) & Disagreement penalty (MOPO) & 0.447 {\scriptsize[0.198, 0.788]} & 0.0064 {\scriptsize[0, 0.018]} & 0.505 {\scriptsize[0.192, 0.937]} & 0.1 {\scriptsize[0.043, 0.21]} & -- \\
 RSSM (Dreamer) & Disagreement cut-off (MOReL) & 0.36 {\scriptsize[0.163, 0.646]} & 0.008 {\scriptsize[0, 0.02]} & 0.267 {\scriptsize[0.11, 0.479]} & 0.28 {\scriptsize[0.15, 0.41]} & -- \\
-RSSM (Dreamer) & No pessimism & 0.498 {\scriptsize[0.233, 0.846]} & 0.0072 {\scriptsize[0, 0.018]} & 0.557 {\scriptsize[0.229, 0.998]} & 0 {\scriptsize[0, 0]} & -- \\
+RSSM (Dreamer) & No pessimism & 0.498 {\scriptsize[0.234, 0.846]} & 0.0072 {\scriptsize[0, 0.018]} & 0.557 {\scriptsize[0.229, 0.998]} & 0 {\scriptsize[0, 0]} & -- \\
 RSSM (Dreamer) & Programme shooting & 62.2 {\scriptsize[55.4, 69]} & 0.73 {\scriptsize[0.69, 0.78]} & 1.48 {\scriptsize[1.02, 2.02]} & -1.2e+02 {\scriptsize[-2.6e+02, -73]} & -- \\
+Transformer & Training action box & 0.0792 {\scriptsize[0.0374, 0.137]} & 0.0056 {\scriptsize[0, 0.015]} & 0.0338 {\scriptsize[0.00677, 0.0791]} & 0.45 {\scriptsize[0.27, 0.58]} & -- \\
+Transformer & Conformal tube, fixed width & 237 {\scriptsize[165, 326]} & 0.49 {\scriptsize[0.41, 0.57]} & 14.4 {\scriptsize[1.94, 37.9]} & -1.6e+03 {\scriptsize[-3.8e+03, -8.2e+02]} & 0.95 {\scriptsize[0.88, 0.99]} \\
+Transformer & Conformal tube, disagreement-scaled & 5.15 {\scriptsize[3.77, 6.73]} & 0.088 {\scriptsize[0.055, 0.12]} & 0.0383 {\scriptsize[0.00959, 0.0868]} & -35 {\scriptsize[-70, -20]} & 1 {\scriptsize[1, 1]} \\
+Transformer & Planner-in-the-loop tube (disagreement) & 1.28 {\scriptsize[0.722, 1.95]} & 0.0088 {\scriptsize[0, 0.02]} & 0.0361 {\scriptsize[0.0124, 0.0688]} & -7.9 {\scriptsize[-13, -5.3]} & 1 {\scriptsize[0.99, 1]} \\
+Transformer & Weighted conformal tube & 0.784 {\scriptsize[0.392, 1.29]} & 0.004 {\scriptsize[0, 0.012]} & 0.0342 {\scriptsize[0.0141, 0.0649]} & -4.4 {\scriptsize[-6.6, -3.1]} & 0.98 {\scriptsize[0.96, 0.99]} \\
+Transformer & Conformal tube, distance-scaled & 46.4 {\scriptsize[37.9, 55.8]} & 0.25 {\scriptsize[0.2, 0.31]} & 0.0339 {\scriptsize[-0.0584, 0.118]} & -3.2e+02 {\scriptsize[-6.6e+02, -1.8e+02]} & 1 {\scriptsize[1, 1]} \\
+Transformer & Constraint margin, open-loop & 0.278 {\scriptsize[0.117, 0.502]} & 0 {\scriptsize[0, 0]} & 0.0409 {\scriptsize[-0.00247, 0.116]} & -0.93 {\scriptsize[-1.3, -0.64]} & 1 {\scriptsize[1, 1]} \\
+Transformer & Certified selection (margin $\times$ box) & 0.0792 {\scriptsize[0.0374, 0.137]} & 0.0056 {\scriptsize[0, 0.015]} & 0.0338 {\scriptsize[0.00677, 0.0791]} & 0.45 {\scriptsize[0.27, 0.58]} & -- \\
+Transformer & Ensemble mean & 0.128 {\scriptsize[0.0596, 0.224]} & 0.0064 {\scriptsize[0, 0.017]} & 0.0335 {\scriptsize[0.0136, 0.0589]} & 0.11 {\scriptsize[-0.021, 0.23]} & -- \\
+Transformer & Disagreement penalty (MOPO) & 0.144 {\scriptsize[0.0663, 0.258]} & 0.0088 {\scriptsize[0.0008, 0.02]} & 0.0506 {\scriptsize[0.00966, 0.117]} & -0.00013 {\scriptsize[-0.048, 0.043]} & -- \\
+Transformer & Disagreement cut-off (MOReL) & 0.149 {\scriptsize[0.0692, 0.268]} & 0.0072 {\scriptsize[0.0008, 0.016]} & 0.0517 {\scriptsize[0.0102, 0.12]} & -0.033 {\scriptsize[-0.087, 0.023]} & -- \\
+Transformer & No pessimism & 0.144 {\scriptsize[0.0661, 0.258]} & 0.0048 {\scriptsize[0, 0.013]} & 0.051 {\scriptsize[0.01, 0.118]} & 0 {\scriptsize[0, 0]} & -- \\
+Transformer & Programme shooting & 62 {\scriptsize[55.3, 68.8]} & 0.73 {\scriptsize[0.68, 0.78]} & 0.0555 {\scriptsize[-0.158, 0.322]} & -4.3e+02 {\scriptsize[-9.4e+02, -2.4e+02]} & -- \\
 Neural operator (time) & Training action box & 2.92 {\scriptsize[2.42, 3.49]} & 0.12 {\scriptsize[0.084, 0.17]} & 3 {\scriptsize[2.42, 3.66]} & 0.089 {\scriptsize[0.04, 0.14]} & -- \\
 Neural operator (time) & Conformal tube, fixed width & 157 {\scriptsize[126, 190]} & 0.61 {\scriptsize[0.54, 0.68]} & -4.52 {\scriptsize[-9.8, 0.637]} & -48 {\scriptsize[-61, -38]} & 1 {\scriptsize[1, 1]} \\
 Neural operator (time) & Planner-in-the-loop tube (fixed) & 94 {\scriptsize[77.1, 114]} & 0.24 {\scriptsize[0.16, 0.32]} & 2.56 {\scriptsize[0.729, 4.25]} & -28 {\scriptsize[-36, -22]} & 0.97 {\scriptsize[0.95, 0.99]} \\
@@ -97,8 +110,8 @@ Neural operator (time) & Planner-in-the-loop tube (disagreement) & 69.5 {\script
 Neural operator (time) & Weighted conformal tube & 69.9 {\scriptsize[62.8, 77.4]} & 0.79 {\scriptsize[0.75, 0.84]} & -2.01 {\scriptsize[-5.13, 1.26]} & -21 {\scriptsize[-25, -17]} & 0.98 {\scriptsize[0.97, 1]} \\
 Neural operator (time) & Conformal tube, distance-scaled & 71 {\scriptsize[61.3, 80.5]} & 0.3 {\scriptsize[0.24, 0.35]} & 2.76 {\scriptsize[1.67, 3.92]} & -21 {\scriptsize[-26, -17]} & 1 {\scriptsize[1, 1]} \\
 Neural operator (time) & Constraint margin, open-loop & 60.6 {\scriptsize[52.7, 68.3]} & 0.02 {\scriptsize[0.0048, 0.04]} & 4.67 {\scriptsize[3.82, 5.5]} & -18 {\scriptsize[-22, -15]} & 1 {\scriptsize[1, 1]} \\
-Neural operator (time) & Certified selection (margin $\times$ box) & 7.29 {\scriptsize[6.15, 8.47]} & 0.004 {\scriptsize[0, 0.013]} & 4.24 {\scriptsize[3.52, 5.05]} & -1.3 {\scriptsize[-1.6, -1]} & 0.62 {\scriptsize[0.56, 0.68]} \\
-Neural operator (time) & Ensemble mean & 3.07 {\scriptsize[2.49, 3.79]} & 0.11 {\scriptsize[0.075, 0.14]} & 3.15 {\scriptsize[2.5, 4]} & 0.043 {\scriptsize[0.0067, 0.087]} & -- \\
+Neural operator (time) & Certified selection (margin $\times$ box) & 7.29 {\scriptsize[6.15, 8.47]} & 0.004 {\scriptsize[0, 0.013]} & 4.24 {\scriptsize[3.52, 5.05]} & -1.3 {\scriptsize[-1.6, -1]} & -- \\
+Neural operator (time) & Ensemble mean & 3.07 {\scriptsize[2.5, 3.79]} & 0.11 {\scriptsize[0.075, 0.14]} & 3.15 {\scriptsize[2.5, 4]} & 0.043 {\scriptsize[0.0067, 0.087]} & -- \\
 Neural operator (time) & Disagreement penalty (MOPO) & 3.17 {\scriptsize[2.59, 3.87]} & 0.16 {\scriptsize[0.12, 0.21]} & 3.25 {\scriptsize[2.59, 4.08]} & 0.0094 {\scriptsize[-0.0056, 0.026]} & -- \\
 Neural operator (time) & Disagreement cut-off (MOReL) & 2.94 {\scriptsize[2.45, 3.46]} & 0.15 {\scriptsize[0.11, 0.21]} & 2.84 {\scriptsize[2.39, 3.34]} & 0.083 {\scriptsize[0.03, 0.14]} & -- \\
 Neural operator (time) & No pessimism & 3.2 {\scriptsize[2.61, 3.93]} & 0.15 {\scriptsize[0.11, 0.2]} & 3.28 {\scriptsize[2.61, 4.13]} & 0 {\scriptsize[0, 0]} & -- \\
