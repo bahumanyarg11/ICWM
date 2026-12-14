@@ -145,7 +145,8 @@ def write_tables(res: dict, out: Path, name: str, smoke: bool) -> None:
                 continue
             a = mv["none"]
             rows.append([_lab(m), fmt(a["J_model"]), fmt(a["J_true"]), fmt(a["gap"]), fmt(a["bias_oracle"]), fmt(a["opt"]),
-                         fmt(a["regret_oracle"]), fmt(a["norm_regret"], 2), fmt(a["viol"], 2)])
+                         fmt(a["regret_oracle"]), fmt(a.get("median_regret_oracle")), fmt(a["norm_regret"], 2),
+                         fmt(a["viol"], 2), fmt(a["fail"], 2)])
         table(T / "tab_planning.tex",
               f"Planning inside each model and replaying in the simulator, {tname} ({pl['n_tasks']} tasks). "
               "$\\hat J$: objective the model predicts for its own plan; $J$: objective in the simulator. "
@@ -153,19 +154,26 @@ def write_tables(res: dict, out: Path, name: str, smoke: bool) -> None:
               "(exploitation), Bias the same quantity at the oracle's plan (ordinary model error) and Opt "
               "$=\\hat J(\\text{model plan})-\\hat J(\\text{oracle plan})$. Norm.: regret relative to the factual programme. "
               f"Viol.: fraction of plans whose worst constraint violation exceeds {pl['viol_tol']:g} of the constraint scale "
-              f"(oracle: {pl['oracle']['viol_rate']:.2f}).",
+              f"(oracle: {pl['oracle']['viol_rate']:.2f}). Fail: fraction of plans on which the simulator did not "
+              "complete; such a plan is scored as the factual programme of its task and counted in Viol. Median: median "
+              "regret over tasks and seeds, which a few failed plans do not move.",
               f"tab:planning:{name}",
-              ["Model", r"$\hat J$", "$J$", "Gap", "Bias", "Opt", "Regret", "Norm.", "Viol."], rows, smoke)
+              ["Model", r"$\hat J$", "$J$", "Gap", "Bias", "Opt", "Regret", "Median", "Norm.", "Viol.", "Fail"], rows, smoke)
         rows = []
         for v, a in pl["pooled"].items():
-            rows.append([VARIANT_LABEL.get(v, _tex(v)), fmt(a["regret"]), fmt(a["norm_regret"], 2), fmt(a.get("recovered"), 2),
-                         fmt(a["viol"], 2), fmt(a["gap"]), fmt(a.get("plan_coverage"), 2), fmt(a.get("certificate_valid"), 2),
+            rows.append([VARIANT_LABEL.get(v, _tex(v)), fmt(a["regret"]), fmt(a.get("median_regret")), fmt(a["norm_regret"], 2),
+                         fmt(a.get("recovered"), 2), fmt(a["viol"], 2), fmt(a.get("viol_done"), 2), fmt(a["fail"], 2),
+                         fmt(a["gap"]), fmt(a.get("plan_coverage"), 2), fmt(a.get("certificate_valid"), 2),
                          "--" if a.get("certified_rate") is None else f"{a['certified_rate']:.2f}",
                          f"{len(a['models'])}/{a.get('n_models_total', len(a['models']))}"])
         table(T / "tab_fix.tex",
               f"Planner variants pooled over learned models, {tname}. Regret here is measured against the best plan known "
               "for each task (the oracle's or any planner's, whichever is lower in the simulator), so it is slightly "
-              "larger than the regret against the oracle plan in the planning table. Recovered: fraction of the regret of the "
+              "larger than the regret against the oracle plan in the planning table. Median: median regret over tasks, "
+              "seeds and models. Fail: fraction of plans on which the simulator did not complete; such a plan is scored as "
+              "the factual programme of its task. Viol. counts failed plans and completed plans that break a constraint "
+              "(the quantity the selection certifies); Constr. counts the completed ones only, so Viol. $=$ Constr. $+$ "
+              "Fail. Recovered: fraction of the regret of the "
               "unconstrained planner that the variant removes. Coverage: fraction of plans whose true trajectory stays "
               "inside the conformal tube (for a constraint margin: no constraint under-predicted by more than the margin). "
               "Cert.: fraction of plans whose true objective is below the pessimistic bound. Both are shown only for "
@@ -173,16 +181,21 @@ def write_tables(res: dict, out: Path, name: str, smoke: bool) -> None:
               "Selected: fraction of (model, seed) runs in which the selection certified a candidate; the other runs use "
               "the candidate with the fewest calibration violations and are included in every column. Models: learned "
               "models pooled in the row (a planner that produced no plan for a model on some seed is not pooled for it).",
-              f"tab:fix:{name}", ["Planner", "Regret", "Norm.", "Recovered", "Viol.", "Gap", "Coverage", "Cert.", "Selected", "Models"],
+              f"tab:fix:{name}", ["Planner", "Regret", "Median", "Norm.", "Recovered", "Viol.", "Constr.", "Fail", "Gap",
+                                  "Coverage", "Cert.", "Selected", "Models"],
               rows, smoke)
         rows = []
         for m, mv in pl["models"].items():
             for v, a in mv.items():
-                rows.append([_lab(m), VARIANT_LABEL.get(v, _tex(v)), fmt(a["regret"]), fmt(a["viol"], 2), fmt(a["gap"]),
+                rows.append([_lab(m), VARIANT_LABEL.get(v, _tex(v)), fmt(a["regret"]), fmt(a.get("median_regret")),
+                             fmt(a["viol"], 2), fmt(a.get("viol_done"), 2), fmt(a["fail"], 2), fmt(a["gap"]),
                              fmt(a.get("recovered"), 2), fmt(a.get("plan_coverage"), 2)])
         table(T / "tab_fix_per_model.tex", f"Planner variants per model, {tname}. Regret is measured against the "
-              "best plan known for each task; Coverage is shown only for planners that target it.", f"tab:fix_per_model:{name}",
-              ["Model", "Planner", "Regret", "Viol.", "Gap", "Recovered", "Coverage"], rows, smoke, "llrrrrr")
+              "best plan known for each task; Coverage is shown only for planners that target it. Fail: fraction "
+              "of plans on which the simulator did not complete (scored as the factual programme); Viol. $=$ Constr. $+$ Fail, "
+              "with Constr. the completed plans that break a constraint.", f"tab:fix_per_model:{name}",
+              ["Model", "Planner", "Regret", "Median", "Viol.", "Constr.", "Fail", "Gap", "Recovered", "Coverage"], rows, smoke,
+              "llrrrrrrrr")
     if cov.get("models"):
         rows = []
         for m, r in cov["models"].items():
@@ -196,10 +209,12 @@ def write_tables(res: dict, out: Path, name: str, smoke: bool) -> None:
               f"tab:coverage:{name}", ["Model", "Scale", "Random, in range", "Random, out of range", "Width", "Planner plans"],
               rows, smoke, "llrrrl")
     if res.get("mpc"):
-        rows = [[_lab(m), VARIANT_LABEL.get(v, _tex(v)), fmt(a["J_true"]), fmt(a["viol"], 2), str(a["n_tasks"])]
-                for m, mv in res["mpc"].items() for v, a in mv.items()]
-        table(T / "tab_mpc.tex", f"Closed-loop (receding-horizon) control with re-planning from the true state, {tname}.",
-              f"tab:mpc:{name}", ["Model", "Planner", "$J$", "Viol.", "Tasks"], rows, smoke, "llrrr")
+        rows = [[_lab(m), VARIANT_LABEL.get(v, _tex(v)), fmt(a["J_true"]), fmt(a.get("median_J")), fmt(a["viol"], 2),
+                 fmt(a.get("fail"), 2), str(a["n_tasks"])] for m, mv in res["mpc"].items() for v, a in mv.items()]
+        table(T / "tab_mpc.tex", f"Closed-loop (receding-horizon) control with re-planning from the true state, {tname}. "
+              "Median: median $J$ over tasks and seeds. Fail: fraction of runs on which the simulator did not complete; "
+              "such a run is scored as the factual programme of its task and counted in Viol.",
+              f"tab:mpc:{name}", ["Model", "Planner", "$J$", "Median", "Viol.", "Fail", "Tasks"], rows, smoke, "llrrrrr")
     if sr:
         methods = next(iter(sr.values()))["methods"]
         rows = [[_lab(m), fmt(r["mean_random_error"])] + [fmt(r[k]["max_error"]) for k in methods if k in r] +
@@ -473,12 +488,17 @@ def write_sweep(sweep_name: str, variants: list[tuple[dict, dict]], out: Path, s
                ("REE sustained", lambda r, m: r["cf"][m].get("step", {}).get("ree")),
                ("CF out of range", lambda r, m: r["cf"][m].get("seq_ood", {}).get("cf")),
                ("Regret", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("none", {}).get("regret")),
+               ("Median", lambda r, m: rate(r.get("plan", {}).get("models", {}).get(m, {}).get("none", {}).get("median_regret"))),
                ("Viol.", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("none", {}).get("viol")),
+               ("Fail", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("none", {}).get("fail")),
                ("Opt.", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("none", {}).get("opt")),
                ("Regret (box)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("box", {}).get("regret")),
+               ("Median (box)", lambda r, m: rate(r.get("plan", {}).get("models", {}).get(m, {}).get("box", {}).get("median_regret"))),
                ("Viol. (box)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get("box", {}).get("viol")),
                ("Regret (cert.)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("regret")),
+               ("Median (cert.)", lambda r, m: rate(r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("median_regret"))),
                ("Viol. (cert.)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("viol")),
+               ("Constr. (cert.)", lambda r, m: r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("viol_done")),
                ("Certified", lambda r, m: rate(r.get("plan", {}).get("models", {}).get(m, {}).get(ours(r, m), {}).get("certified_rate")))]
 
     def get(fn, r, m):
@@ -492,7 +512,10 @@ def write_sweep(sweep_name: str, variants: list[tuple[dict, dict]], out: Path, s
         for m in models:
             if m in r["cf"]:
                 rows.append([_tex(cfg["sweep"]["variant"]), _lab(m)] + [fmt(get(fn, r, m)) for _, fn in used])
-    table(out / "tables" / f"tab_sweep_{sweep_name}.tex", f"Sweep {_tex(sweep_name)}.", f"tab:sweep:{sweep_name}",
+    table(out / "tables" / f"tab_sweep_{sweep_name}.tex", f"Sweep {_tex(sweep_name)}. Regret, Viol., Fail and Opt.: the "
+          "unconstrained planner; (box): inside the training action box; (cert.): certified selection. Median: median regret. "
+          "Fail: fraction of plans on which the simulator did not complete (scored as the factual programme and counted in "
+          "Viol.); Constr.: completed plans that break a constraint.", f"tab:sweep:{sweep_name}",
           ["Variant", "Model"] + [lab for lab, _ in used], rows, smoke, "ll" + "r" * len(used))
     col = _color(models)
     fig, axes = plt.subplots(1, len(used), figsize=(2.3 * len(used), 2.4), squeeze=False)
@@ -507,9 +530,9 @@ def write_sweep(sweep_name: str, variants: list[tuple[dict, dict]], out: Path, s
                         capsize=2, label=MODEL_LABEL.get(m, m))
         ax.set_xticks(range(len(labels)), labels, rotation=40, ha="right", fontsize=6)
         ax.set(title=lab)
-        if lab.startswith("Viol.") or lab == "Certified":     # fractions: linear axis
+        if lab.startswith(("Viol.", "Constr.", "Fail")) or lab == "Certified":     # fractions: linear axis
             ax.set_ylim(-0.03, 1.03)
-        elif "Regret" in lab or lab == "Opt.":                # signed: a log axis would drop values <= 0
+        elif "Regret" in lab or "Median" in lab or lab == "Opt.":   # signed: a log axis would drop values <= 0
             ax.set_yscale("symlog", linthresh=1e-2)
         else:
             ax.set_yscale("log")

@@ -1,7 +1,7 @@
 # ICWM 2027 Project Info & Experiment Run Log
 
 Target venue: **ICWM 2027** (International Conference on World Models, [icwm.cc](https://icwm.cc/))  
-Submission deadline: **22 December 2026 (AoE)** — 9 pages max (references & appendices excluded), single-blind, public immediately on OpenReview.  
+Submission deadline: **8 January 2027 (AoE)** (moved from 22 December 2026; read on icwm.cc on 9 Dec 2026) — 9 pages max (references & appendices excluded), single-blind, public immediately on OpenReview.  
 Branch: `main` (Draft PR #1).
 
 ---
@@ -437,6 +437,19 @@ All **11 configurations** (2 main experiments + 9 sweeps across fission reactor 
 - **TORAX sweeps (100% complete):**
   - **`sweeps/torax_planner_budget` (`105/105`):** Cleanly demonstrates D-32: `hold4x12/30/60` stays stuck at `Opt > 0` (`+0.03..+0.35`), whereas `c2f_half`, `c2f`, and `c2f_x2` reach `Opt < 0` across every model, with `c2f` and `c2f_x2` matching to 3 significant digits (`MLP` `-0.413` vs. `-0.415`, `Transformer` `-0.125` vs. `-0.126`).
   - **`sweeps/torax_data_size` (`45/45`):** `Opt < 0` at every data size (`n200`, `n800`, `n3500`); in the low-data regime (`n200`), `cs_sel` cuts `Transformer` Regret `9.23 → 1.91` (`box` `3.15`) and violations `15.7% → 6.3%` (`box` `11.0%`).
+
+### 9.13 Failure scoring and reporting (D-35) — analysis only
+
+`git pull`, then re-run `icwm analyze` on all 11 configs as in 9.12 (no `--allow-partial`). Nothing else needs
+re-running. What to expect:
+
+- Reactor tables: numbers unchanged (no simulator failures); new columns `Median`, `Fail` (all 0), `Constr.`.
+- TORAX tables: mean `Regret`, `J`, `Gap`, `Norm.` and `Recovered` change, because a failed plan is now scored as
+  the factual programme instead of the worst plan seen. `Viol.`, `Opt`, `Bias` and the medians do not change.
+- `torax/main` and the `c2f` variant of `sweeps/torax_planner_budget` should now agree on the three models and
+  seeds they share, up to the reference plan (`J_star`), which still depends on the planners run.
+- Read TORAX planning from `Median`, `Fail` and `Constr.`; the mean is still dominated by the ~5 % of plans that
+  do not complete.
 
 ## 10. Live Slurm Job Tracker (Last updated: 2026-12-14 09:50 CST)
 

@@ -1,7 +1,7 @@
 # ICWM: do physical world models get interventions right?
 
 Code for the ICWM 2027 submission *"Do physical world models get interventions right? Exact counterfactual
-tests on fusion and fission simulators"* (deadline 22 December 2026 AoE).
+tests on fusion and fission simulators"* (deadline 8 January 2027 AoE).
 Proposal: [docs/icwm_proposal.pdf](docs/icwm_proposal.pdf).
 
 **This README is the runbook for running the experiments on NCSA Delta.** Follow sections 1 to 6 in order.

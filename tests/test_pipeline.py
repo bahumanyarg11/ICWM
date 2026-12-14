@@ -319,3 +319,29 @@ def test_untargeted_tube_statistics_are_not_reported_for_constraint_planners():
         assert set(r["cs_ens"]) == {"regret", "plan_coverage"}
         assert set(r["cs_sel"]) == {"regret"}
     assert set(res["coverage"]["models"]["m"]["plans"]) == {"cp_ens", "cs_ens"}
+
+
+def test_failed_simulations_are_scored_the_same_whatever_else_was_run():
+    from icwm.analysis.stats import plan_arrays, plan_stats
+    N = 6
+    orc = {"J": np.full(N, 0.1), "J_factual": np.full(N, 5.0), "viol": np.zeros(N), "viol_factual": np.ones(N)}
+
+    def variant(J, viol=None):
+        J = np.asarray(J, float)[None]
+        return {"J_true": J, "J_model": np.zeros_like(J), "viol_true": np.zeros_like(J) if viol is None else np.asarray(viol, float)[None],
+                "cost_true": J.copy(), "pred_err": np.zeros_like(J)}
+
+    crashed = variant([0.2, np.nan, 0.3, 0.2, 0.2, 0.2], [0, 0, 1.0, 0, 0, 0])
+
+    def plan(extra):
+        return {"oracle": orc, "models": {"m": {"variants": {"none": crashed, **extra}, "at_oracle": {"J_model": np.zeros((1, N))},
+                                                 "summary": [{"variants": {}}], "mpc": {}}}}
+
+    alone = plan_arrays(plan({}))["models"]["m"]["none"]
+    beside = plan_arrays(plan({"bad": variant(np.full(N, 900.0))}))["models"]["m"]["none"]
+    np.testing.assert_allclose(alone["J_true"], beside["J_true"])          # the failure is not scored as 900
+    assert alone["J_true"][0, 1] == 5.0                                     # but as the factual programme
+    st = plan_stats(plan({}), 20)["models"]["m"]["none"]
+    assert abs(st["fail"]["value"] - 1 / 6) < 1e-9 and abs(st["viol_done"]["value"] - 1 / 6) < 1e-9
+    assert abs(st["viol"]["value"] - (st["fail"]["value"] + st["viol_done"]["value"])) < 1e-9
+    assert abs(st["median_regret_oracle"] - 0.1) < 1e-9                     # the crash does not move the median

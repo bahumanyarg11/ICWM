@@ -283,10 +283,13 @@ reference; calibration of the closed-loop MPC pipeline.
 
 ## 8. The call for papers
 
-From search snippets of `icwm.cc` (the page itself could not be opened):
+Read on the official page `icwm.cc/call-for-papers/` on 9 December 2026. The dates moved after the first version
+of this note (the deadline was 22 December 2026):
 
-- **Confirmed:** deadline 22 December 2026 (AoE); two-phase review (phase-1 rejections 8 January 2027, reviews
-  9 February, rebuttal 9-16 February, decisions 2 March); conference 23-26 May 2027, New York; archival; no
+- **Confirmed:** deadline 8 January 2027 (AoE); two-phase review (early rejections 20 January 2027, reviews
+  9 February, rebuttal 9-16 February, decisions 2 March, camera-ready 23 March); conference 24-26 May 2027,
+  New York; 9 pages for the main paper, references and appendices excluded; single-blind, on OpenReview, public
+  at submission; at least one author must review; archival; no
   template required; camera-ready at most 10 pages; dual submission allowed; scope includes "learned
   simulators and models of physical interactions", "planning and control", "world-model evaluation,
   benchmarks, and theory".

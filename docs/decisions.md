@@ -282,3 +282,14 @@ tested; all models are small enough for A40s.
 
 **D-34. Smoke and pilot configs carry `smoke: true`**, which stamps every table caption, figure and the
 manifest, and sends output to `results_smoke`.
+
+**D-35. A plan on which the simulator fails is scored as the factual programme of its task**, and counted as a
+violation. Before, it was scored as the worst plan any planner produced for that task, so the mean regret of a
+planner depended on which other planners were run beside it: the same TORAX configuration gave a mean regret of
+29.8 in `torax/main` (13 planners) and 0.7 in `sweeps/torax_planner_budget` (3 planners). About 5 % of planned
+TORAX programmes do not complete, against 0 % on the reactor, so TORAX means were a failure count times an
+arbitrary penalty. The new score is fixed per task (normalised regret 1). Tables also report the failure rate
+(`Fail`), the median regret, which a few failures do not move, and the completed plans that break a constraint
+(`Constr.`, with `Viol. = Constr. + Fail`). `Viol.` is unchanged: it is the quantity the selection certifies, and
+calibration already counted a failure as a violation. Reactor numbers do not change (no failures). Analysis only:
+no stage needs re-running.

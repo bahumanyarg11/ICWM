@@ -224,7 +224,11 @@ def plan_arrays(plan: dict, viol_tol: float = 0.1) -> dict:
     A plan counts as violating a constraint when its worst violation exceeds ``viol_tol`` in the
     constraint's own scale (default: a tenth of the scale, e.g. 0.1 % power for a 1 % scale).
     Constraints are penalties, so planners graze them; counting any positive value would call a
-    1e-5 overshoot a violation.  The size of the worst violation is reported alongside."""
+    1e-5 overshoot a violation.  The size of the worst violation is reported alongside.
+
+    A plan on which the simulator fails is scored as the factual programme of its task (normalised regret 1) and
+    counted as a violation.  That score does not depend on which planners were run, so means stay comparable between
+    an experiment and its sweeps; failures are also reported on their own (``fail``, ``viol_done``)."""
     orc = plan["oracle"]
     stack = [orc["J"][None]]
     for m in plan["models"].values():
@@ -233,14 +237,16 @@ def plan_arrays(plan: dict, viol_tol: float = 0.1) -> dict:
     allJ = np.concatenate(stack)                                   # [*, N]
     worst = np.nanmax(np.where(np.isfinite(allJ), allJ, np.nan), axis=0)
     J_star = np.nanmin(np.where(np.isfinite(allJ), allJ, np.nan), axis=0)
+    worst = np.where(np.isfinite(orc["J_factual"]), np.maximum(orc["J_factual"], J_star), worst)   # the failure score
     out = {"J_star": J_star, "J_oracle": orc["J"], "J_factual": orc["J_factual"], "worst": worst, "models": {}}
     for mname, m in plan["models"].items():
         mo = {}
         for vname, v in m["variants"].items():
             fail = ~np.isfinite(v["J_true"])
-            Jt = np.where(fail, worst[None], v["J_true"])          # a failed simulation counts as the worst plan seen
+            Jt = np.where(fail, worst[None], v["J_true"])          # a failed simulation scores as the factual programme
             a = {"J_true": Jt, "J_model": v["J_model"], "regret": Jt - J_star[None],
                  "viol": ((v["viol_true"] > viol_tol) | fail).astype(float), "fail": fail.astype(float),
+                 "viol_done": ((v["viol_true"] > viol_tol) & ~fail).astype(float),   # completed plans that violate
                  "viol_size": np.where(fail, np.nan, v["viol_true"]),
                  "gap": Jt - v["J_model"],                          # optimism at the model's own plan
                  "bias_oracle": orc["J"][None] - m["at_oracle"]["J_model"],   # model error at a plan it did not choose
@@ -274,8 +280,10 @@ def plan_stats(plan: dict, n_boot: int, viol_tol: float = 0.1) -> dict:
         one = np.ones_like(a["J_true"])
         d = np.broadcast_to(denom_all, a["J_true"].shape)
         r = {"n_seeds": S}
-        for k in ("J_true", "J_model", "regret", "gap", "bias_oracle", "opt", "regret_oracle", "viol", "fail", "pred_err"):
+        for k in ("J_true", "J_model", "regret", "gap", "bias_oracle", "opt", "regret_oracle", "viol", "viol_done", "fail",
+                  "pred_err"):
             r[k] = bootstrap(lambda x, n: x.sum() / n.sum(), {"x": a[k], "n": one}, n_boot)
+        r["median_regret_oracle"] = float(np.median(a["regret_oracle"]))
         r["norm_regret"] = bootstrap(lambda x, d: x.sum() / max(d.sum(), 1e-300), {"x": a["regret"], "d": d}, n_boot)
         r["median_regret"] = float(np.median(a["regret"]))
         r["viol_size"] = float(np.nanmean(a["viol_size"])) if "viol_size" in a else float("nan")
@@ -300,8 +308,8 @@ def plan_stats(plan: dict, n_boot: int, viol_tol: float = 0.1) -> dict:
                 r["certified_rate"] = float(np.mean([bool(f) for f in flags]))
     # pooled over learned models: (model, seed) pairs play the role of seeds
     variants = sorted({v for mo in arr["models"].values() for v in mo})
-    keys = ("J_true", "J_model", "regret", "gap", "bias_oracle", "opt", "regret_oracle", "viol", "fail", "pred_err",
-            "covered", "radius", "cert", "viol_size")
+    keys = ("J_true", "J_model", "regret", "gap", "bias_oracle", "opt", "regret_oracle", "viol", "viol_done", "fail",
+            "pred_err", "covered", "radius", "cert", "viol_size")
     for v in variants:
         have = [m for m, mo in arr["models"].items() if v in mo and "none" in mo]
         if not have:
@@ -322,11 +330,14 @@ def mpc_stats(plan: dict, n_boot: int, viol_tol: float = 0.1) -> dict:
     for mname, m in plan["models"].items():
         for v, a in m["mpc"].items():
             fail = ~np.isfinite(a["J_true"])
-            J = np.where(fail, np.nanmax(np.where(fail, np.nan, a["J_true"])) if (~fail).any() else np.nan, a["J_true"])
+            fact = np.asarray(plan["oracle"]["J_factual"])[: fail.shape[1]]      # closed loop runs on the first tasks
+            fill = np.nanmax(np.where(fail, np.nan, a["J_true"])) if (~fail).any() else np.nan
+            J = np.where(fail, np.where(np.isfinite(fact), fact, fill)[None], a["J_true"])   # as in plan_arrays
             one = np.ones_like(J)
             out.setdefault(mname, {})[v] = {
                 "J_true": bootstrap(lambda x, n: x.sum() / n.sum(), {"x": J, "n": one}, n_boot),
                 "viol": bootstrap(lambda x, n: x.sum() / n.sum(), {"x": ((a["viol_true"] > viol_tol) | fail).astype(float), "n": one}, n_boot),
+                "fail": float(fail.mean()), "median_J": float(np.median(J)),
                 "n_tasks": int(J.shape[1])}
     return out
 
