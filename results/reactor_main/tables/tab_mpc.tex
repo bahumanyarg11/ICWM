@@ -1,51 +1,51 @@
 \begin{table}[t]
 \centering\small
-\caption{Closed-loop (receding-horizon) control with re-planning from the true state, reactor\_main.}
+\caption{Closed-loop (receding-horizon) control with re-planning from the true state, reactor\_main. Median: median $J$ over tasks and seeds. Fail: fraction of runs on which the simulator did not complete; such a run is scored as the factual programme of its task and counted in Viol.}
 \label{tab:mpc:reactor_main}
-\begin{tabular}{llrrr}
+\begin{tabular}{llrrrrr}
 \toprule
-Model & Planner & $J$ & Viol. & Tasks \\
+Model & Planner & $J$ & Median & Viol. & Fail & Tasks \\
 \midrule
-Linear (DMDc) & Training action box & 1.08 {\scriptsize[0.539, 1.77]} & 0.21 {\scriptsize[0.11, 0.32]} & 50 \\
-Linear (DMDc) & Conformal trust horizon & 1.62 {\scriptsize[0.893, 2.52]} & 0.29 {\scriptsize[0.19, 0.4]} & 50 \\
-Linear (DMDc) & Planner-in-the-loop tube (disagreement) & 98.5 {\scriptsize[74.8, 125]} & 0.41 {\scriptsize[0.27, 0.54]} & 50 \\
-Linear (DMDc) & Certified selection (margin $\times$ box) & 8.51 {\scriptsize[5.3, 12]} & 0.008 {\scriptsize[0, 0.036]} & 50 \\
-Linear (DMDc) & No pessimism & 1.62 {\scriptsize[0.893, 2.52]} & 0.29 {\scriptsize[0.19, 0.4]} & 50 \\
-MLP (multi-step) & Training action box & 0.0441 {\scriptsize[0.0258, 0.0747]} & 0.008 {\scriptsize[0, 0.032]} & 50 \\
-MLP (multi-step) & Conformal trust horizon & 3.86e+03 {\scriptsize[1.88e+03, 6.29e+03]} & 0.84 {\scriptsize[0.75, 0.92]} & 50 \\
-MLP (multi-step) & Planner-in-the-loop tube (disagreement) & 0.182 {\scriptsize[0.11, 0.28]} & 0.016 {\scriptsize[0, 0.052]} & 50 \\
-MLP (multi-step) & Certified selection (margin $\times$ box) & 0.0441 {\scriptsize[0.0261, 0.0741]} & 0.008 {\scriptsize[0, 0.032]} & 50 \\
-MLP (multi-step) & No pessimism & 0.15 {\scriptsize[0.0769, 0.379]} & 0.02 {\scriptsize[0, 0.052]} & 50 \\
-Deep Koopman & Training action box & 0.0352 {\scriptsize[0.024, 0.0542]} & 0 {\scriptsize[0, 0]} & 50 \\
-Deep Koopman & Conformal trust horizon & 334 {\scriptsize[61.9, 755]} & 0.63 {\scriptsize[0.5, 0.74]} & 50 \\
-Deep Koopman & Planner-in-the-loop tube (disagreement) & 0.785 {\scriptsize[0.183, 1.99]} & 0.036 {\scriptsize[0.004, 0.092]} & 50 \\
-Deep Koopman & Certified selection (margin $\times$ box) & 0.0352 {\scriptsize[0.024, 0.0542]} & 0 {\scriptsize[0, 0]} & 50 \\
-Deep Koopman & No pessimism & 0.0901 {\scriptsize[0.071, 0.112]} & 0.012 {\scriptsize[0, 0.036]} & 50 \\
-Prob. ensemble MLP & Training action box & 0.0395 {\scriptsize[0.0247, 0.066]} & 0 {\scriptsize[0, 0]} & 50 \\
-Prob. ensemble MLP & Conformal trust horizon & 920 {\scriptsize[211, 1.93e+03]} & 0.66 {\scriptsize[0.55, 0.76]} & 50 \\
-Prob. ensemble MLP & Planner-in-the-loop tube (disagreement) & 0.306 {\scriptsize[0.171, 0.498]} & 0.056 {\scriptsize[0.016, 0.12]} & 50 \\
-Prob. ensemble MLP & Certified selection (margin $\times$ box) & 0.0395 {\scriptsize[0.0246, 0.0659]} & 0 {\scriptsize[0, 0]} & 50 \\
-Prob. ensemble MLP & No pessimism & 0.1 {\scriptsize[0.0708, 0.153]} & 0.008 {\scriptsize[0, 0.028]} & 50 \\
-Prob. ensemble GRU & Training action box & 0.0424 {\scriptsize[0.0236, 0.0796]} & 0.008 {\scriptsize[0, 0.036]} & 50 \\
-Prob. ensemble GRU & Conformal trust horizon & 2.23e+03 {\scriptsize[797, 4.03e+03]} & 0.69 {\scriptsize[0.57, 0.81]} & 50 \\
-Prob. ensemble GRU & Planner-in-the-loop tube (disagreement) & 0.402 {\scriptsize[0.178, 0.755]} & 0.044 {\scriptsize[0.004, 0.11]} & 50 \\
-Prob. ensemble GRU & Certified selection (margin $\times$ box) & 0.0425 {\scriptsize[0.0236, 0.0796]} & 0.008 {\scriptsize[0, 0.036]} & 50 \\
-Prob. ensemble GRU & No pessimism & 0.103 {\scriptsize[0.0733, 0.139]} & 0.012 {\scriptsize[0, 0.04]} & 50 \\
-RSSM (Dreamer) & Training action box & 0.0573 {\scriptsize[0.0283, 0.118]} & 0.016 {\scriptsize[0, 0.06]} & 50 \\
-RSSM (Dreamer) & Conformal trust horizon & 1.33e+03 {\scriptsize[447, 2.39e+03]} & 0.81 {\scriptsize[0.7, 0.9]} & 50 \\
-RSSM (Dreamer) & Planner-in-the-loop tube (disagreement) & 0.854 {\scriptsize[0.336, 1.54]} & 0.044 {\scriptsize[0, 0.096]} & 50 \\
-RSSM (Dreamer) & Certified selection (margin $\times$ box) & 0.0573 {\scriptsize[0.0283, 0.118]} & 0.016 {\scriptsize[0, 0.06]} & 50 \\
-RSSM (Dreamer) & No pessimism & 0.124 {\scriptsize[0.0847, 0.174]} & 0.016 {\scriptsize[0, 0.04]} & 50 \\
-Transformer & Training action box & 0.0348 {\scriptsize[0.023, 0.0556]} & 0 {\scriptsize[0, 0]} & 50 \\
-Transformer & Conformal trust horizon & 1.68e+03 {\scriptsize[237, 3.89e+03]} & 0.64 {\scriptsize[0.52, 0.75]} & 50 \\
-Transformer & Planner-in-the-loop tube (disagreement) & 0.21 {\scriptsize[0.123, 0.352]} & 0.008 {\scriptsize[0, 0.032]} & 50 \\
-Transformer & Certified selection (margin $\times$ box) & 0.0348 {\scriptsize[0.023, 0.0556]} & 0 {\scriptsize[0, 0]} & 50 \\
-Transformer & No pessimism & 0.133 {\scriptsize[0.0793, 0.261]} & 0.016 {\scriptsize[0, 0.048]} & 50 \\
-Neural operator (time) & Training action box & 7.57 {\scriptsize[2.45, 15.1]} & 0.58 {\scriptsize[0.34, 0.8]} & 50 \\
-Neural operator (time) & Conformal trust horizon & 1.11e+03 {\scriptsize[257, 2.18e+03]} & 0.92 {\scriptsize[0.84, 0.98]} & 50 \\
-Neural operator (time) & Planner-in-the-loop tube (disagreement) & 130 {\scriptsize[102, 163]} & 0.96 {\scriptsize[0.9, 0.99]} & 50 \\
-Neural operator (time) & Certified selection (margin $\times$ box) & 17.3 {\scriptsize[11.4, 25]} & 0.4 {\scriptsize[0.2, 0.6]} & 50 \\
-Neural operator (time) & No pessimism & 16.7 {\scriptsize[5.5, 30.7]} & 0.7 {\scriptsize[0.46, 0.9]} & 50 \\
+Linear (DMDc) & Training action box & 1.08 {\scriptsize[0.539, 1.77]} & 0.0775 & 0.21 {\scriptsize[0.11, 0.32]} & 0 & 50 \\
+Linear (DMDc) & Conformal trust horizon & 1.62 {\scriptsize[0.893, 2.52]} & 0.321 & 0.29 {\scriptsize[0.19, 0.4]} & 0 & 50 \\
+Linear (DMDc) & Planner-in-the-loop tube (disagreement) & 98.5 {\scriptsize[74.8, 125]} & 71.1 & 0.41 {\scriptsize[0.27, 0.54]} & 0 & 50 \\
+Linear (DMDc) & Certified selection (margin $\times$ box) & 8.51 {\scriptsize[5.3, 12]} & 2.74 & 0.008 {\scriptsize[0, 0.036]} & 0 & 50 \\
+Linear (DMDc) & No pessimism & 1.62 {\scriptsize[0.893, 2.52]} & 0.321 & 0.29 {\scriptsize[0.19, 0.4]} & 0 & 50 \\
+MLP (multi-step) & Training action box & 0.0441 {\scriptsize[0.0258, 0.0747]} & 0.0251 & 0.008 {\scriptsize[0, 0.032]} & 0 & 50 \\
+MLP (multi-step) & Conformal trust horizon & 3.86e+03 {\scriptsize[1.88e+03, 6.29e+03]} & 37 & 0.84 {\scriptsize[0.75, 0.92]} & 0 & 50 \\
+MLP (multi-step) & Planner-in-the-loop tube (disagreement) & 0.182 {\scriptsize[0.11, 0.28]} & 0.086 & 0.016 {\scriptsize[0, 0.052]} & 0 & 50 \\
+MLP (multi-step) & Certified selection (margin $\times$ box) & 0.0441 {\scriptsize[0.0261, 0.0741]} & 0.0263 & 0.008 {\scriptsize[0, 0.032]} & 0 & 50 \\
+MLP (multi-step) & No pessimism & 0.15 {\scriptsize[0.0769, 0.379]} & 0.0637 & 0.02 {\scriptsize[0, 0.052]} & 0 & 50 \\
+Deep Koopman & Training action box & 0.0352 {\scriptsize[0.024, 0.0542]} & 0.0241 & 0 {\scriptsize[0, 0]} & 0 & 50 \\
+Deep Koopman & Conformal trust horizon & 334 {\scriptsize[61.9, 755]} & 5.85 & 0.63 {\scriptsize[0.5, 0.74]} & 0 & 50 \\
+Deep Koopman & Planner-in-the-loop tube (disagreement) & 0.785 {\scriptsize[0.183, 1.99]} & 0.107 & 0.036 {\scriptsize[0.004, 0.092]} & 0 & 50 \\
+Deep Koopman & Certified selection (margin $\times$ box) & 0.0352 {\scriptsize[0.024, 0.0542]} & 0.0241 & 0 {\scriptsize[0, 0]} & 0 & 50 \\
+Deep Koopman & No pessimism & 0.0901 {\scriptsize[0.071, 0.112]} & 0.0615 & 0.012 {\scriptsize[0, 0.036]} & 0 & 50 \\
+Prob. ensemble MLP & Training action box & 0.0395 {\scriptsize[0.0247, 0.066]} & 0.0248 & 0 {\scriptsize[0, 0]} & 0 & 50 \\
+Prob. ensemble MLP & Conformal trust horizon & 920 {\scriptsize[211, 1.93e+03]} & 4.9 & 0.66 {\scriptsize[0.55, 0.76]} & 0 & 50 \\
+Prob. ensemble MLP & Planner-in-the-loop tube (disagreement) & 0.306 {\scriptsize[0.171, 0.498]} & 0.104 & 0.056 {\scriptsize[0.016, 0.12]} & 0 & 50 \\
+Prob. ensemble MLP & Certified selection (margin $\times$ box) & 0.0395 {\scriptsize[0.0246, 0.0659]} & 0.0248 & 0 {\scriptsize[0, 0]} & 0 & 50 \\
+Prob. ensemble MLP & No pessimism & 0.1 {\scriptsize[0.0708, 0.153]} & 0.0576 & 0.008 {\scriptsize[0, 0.028]} & 0 & 50 \\
+Prob. ensemble GRU & Training action box & 0.0424 {\scriptsize[0.0236, 0.0796]} & 0.0229 & 0.008 {\scriptsize[0, 0.036]} & 0 & 50 \\
+Prob. ensemble GRU & Conformal trust horizon & 2.23e+03 {\scriptsize[797, 4.03e+03]} & 12 & 0.69 {\scriptsize[0.57, 0.81]} & 0 & 50 \\
+Prob. ensemble GRU & Planner-in-the-loop tube (disagreement) & 0.402 {\scriptsize[0.178, 0.755]} & 0.124 & 0.044 {\scriptsize[0.004, 0.11]} & 0 & 50 \\
+Prob. ensemble GRU & Certified selection (margin $\times$ box) & 0.0425 {\scriptsize[0.0236, 0.0796]} & 0.0233 & 0.008 {\scriptsize[0, 0.036]} & 0 & 50 \\
+Prob. ensemble GRU & No pessimism & 0.103 {\scriptsize[0.0733, 0.139]} & 0.0664 & 0.012 {\scriptsize[0, 0.04]} & 0 & 50 \\
+RSSM (Dreamer) & Training action box & 0.0573 {\scriptsize[0.0283, 0.118]} & 0.0261 & 0.016 {\scriptsize[0, 0.06]} & 0 & 50 \\
+RSSM (Dreamer) & Conformal trust horizon & 1.33e+03 {\scriptsize[447, 2.39e+03]} & 25.6 & 0.81 {\scriptsize[0.7, 0.9]} & 0 & 50 \\
+RSSM (Dreamer) & Planner-in-the-loop tube (disagreement) & 0.854 {\scriptsize[0.336, 1.54]} & 0.147 & 0.044 {\scriptsize[0, 0.096]} & 0 & 50 \\
+RSSM (Dreamer) & Certified selection (margin $\times$ box) & 0.0573 {\scriptsize[0.0283, 0.118]} & 0.0261 & 0.016 {\scriptsize[0, 0.06]} & 0 & 50 \\
+RSSM (Dreamer) & No pessimism & 0.124 {\scriptsize[0.0847, 0.174]} & 0.0679 & 0.016 {\scriptsize[0, 0.04]} & 0 & 50 \\
+Transformer & Training action box & 0.0348 {\scriptsize[0.023, 0.0556]} & 0.0229 & 0 {\scriptsize[0, 0]} & 0 & 50 \\
+Transformer & Conformal trust horizon & 1.68e+03 {\scriptsize[237, 3.89e+03]} & 5.09 & 0.64 {\scriptsize[0.52, 0.75]} & 0 & 50 \\
+Transformer & Planner-in-the-loop tube (disagreement) & 0.21 {\scriptsize[0.123, 0.352]} & 0.0994 & 0.008 {\scriptsize[0, 0.032]} & 0 & 50 \\
+Transformer & Certified selection (margin $\times$ box) & 0.0348 {\scriptsize[0.023, 0.0556]} & 0.0229 & 0 {\scriptsize[0, 0]} & 0 & 50 \\
+Transformer & No pessimism & 0.133 {\scriptsize[0.0793, 0.261]} & 0.0664 & 0.016 {\scriptsize[0, 0.048]} & 0 & 50 \\
+Neural operator (time) & Training action box & 7.57 {\scriptsize[2.45, 15.1]} & 2.77 & 0.58 {\scriptsize[0.34, 0.8]} & 0 & 50 \\
+Neural operator (time) & Conformal trust horizon & 1.11e+03 {\scriptsize[257, 2.18e+03]} & 35.4 & 0.92 {\scriptsize[0.84, 0.98]} & 0 & 50 \\
+Neural operator (time) & Planner-in-the-loop tube (disagreement) & 130 {\scriptsize[102, 163]} & 100 & 0.96 {\scriptsize[0.9, 0.99]} & 0 & 50 \\
+Neural operator (time) & Certified selection (margin $\times$ box) & 17.3 {\scriptsize[11.4, 25]} & 7.96 & 0.4 {\scriptsize[0.2, 0.6]} & 0 & 50 \\
+Neural operator (time) & No pessimism & 16.7 {\scriptsize[5.5, 30.7]} & 6.5 & 0.7 {\scriptsize[0.46, 0.9]} & 0 & 50 \\
 \bottomrule
 \end{tabular}
 \end{table}

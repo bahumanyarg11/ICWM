@@ -423,7 +423,7 @@ All **11 configurations** (2 main experiments + 9 sweeps across fission reactor 
 #### `reactor/main` (100% complete: 8/8 learned models, 5 seeds, 250 test tasks)
 - **Converged planner verified (`tab_planning.tex`):** `Opt <= 0` on all 8 models (`Linear` `-1.27e+04`, `MLP` `-0.097`, `Koopman` `-2.42`, `PE-MLP` `-0.137`, `PE-GRU` `-0.132`, `RSSM` `-0.418`, `Transformer` `-0.88`, `TNO` `-178`).
 - **Rank reversal (`tab_rank.tex`, 8/8 models):** `forecast vs plan_regret` Kendall $\tau = \mathbf{0.43}$ `[0.29, 0.64]` ($\rho = 0.52$); `forecast vs plan_viol` $\tau = \mathbf{0.47}$; `ree_seq_ood vs plan_regret` $\tau = -0.071$.
-- **Certified selection (`tab_fix.tex`, 8/8 models; `--` verified under `Coverage` and `Cert.` per `3cd2c6e`):** Lowest Regret (**`1.95`** vs. `2.05` `box` and `2.29` `none`), lowest Violations (**`0.97%`** `[0.29%, 1.9%]` vs. `7.9%` `none`), lowest Gap (**`1.27`**), and **`Selected = 1.00`** (`8/8` models).
+- **Certified selection (`tab_fix.tex`, 8/8 models; `--` verified under `Coverage` and `Cert.` per `3cd2c6e`):** Lowest Violations (**`0.97%`** `[0.29%, 1.9%]` vs. `6.6%` `box` and `7.9%` `none`), lowest Gap (**`1.27`**), **`Selected = 1.00`** (`8/8` models), and pooled Regret `1.95` `[0.994, 3.11]` (within the CI of `box` `2.05` `[0.887, 3.66]`, so the clear pooled gain on Reactor is in violations rather than regret).
 
 #### `torax/main` (`torax_v2`, D-32 `2x` coarse-to-fine, 100% complete: 9/9 learned models, 5 seeds, 100 test tasks)
 - **Converged planner verified (`tab_planning.tex`, Section 9.8 Step 4):** `Opt < 0` on **all 9 models** (`Linear` `-5.46`, `MLP` `-0.329`, `Koopman` `-0.113`, `PE-MLP` `-6.11`, `PE-GRU` `-0.073`, `RSSM` `-0.025`, `Transformer` `-0.155`, `TNO` `-0.413`, `FNO` `-0.082`). True simulator objectives are `15.1–59.8` vs. predicted `0.015–0.439` — pure model exploitation (`Gap`), with zero optimizer artifact.
@@ -435,7 +435,7 @@ All **11 configurations** (2 main experiments + 9 sweeps across fission reactor 
   - **`Planner-in-the-loop tube (disagreement)` (`cp_ens_ltt`):** Regret **`15.5`** (`Recovered = +32%`), Viol **`5.7%`**, Coverage `97%`, Cert `98%` (`8/9` models).
   - **`MOPO`:** Regret **`17.8`** (`Recovered = +34%`), Viol **`6.3%`** (`9/9` models).
 - **TORAX sweeps (100% complete):**
-  - **`sweeps/torax_planner_budget` (`105/105`):** Cleanly demonstrates D-32: `hold4x12/30/60` stays stuck at `Opt > 0` (`+0.03..+0.35`), whereas `c2f_half`, `c2f`, and `c2f_x2` reach `Opt < 0` across every model, with `c2f` and `c2f_x2` matching to 3 significant digits (`MLP` `-0.413` vs. `-0.415`, `Transformer` `-0.125` vs. `-0.126`).
+  - **`sweeps/torax_planner_budget` (`105/105`):** Cleanly demonstrates D-32: under `hold4x12/30/60`, `Opt` stays above zero for `Transformer` (`+0.028..+0.307`) and spatial `FNO` (`+0.096..+0.345`), while `MLP` is already below zero; switching to `c2f_half`, `c2f`, and `c2f_x2` reaches `Opt < 0` across every model, with `c2f` and `c2f_x2` matching to 3 significant digits (`MLP` `-0.413` vs. `-0.415`, `Transformer` `-0.125` vs. `-0.126`).
   - **`sweeps/torax_data_size` (`45/45`):** `Opt < 0` at every data size (`n200`, `n800`, `n3500`); in the low-data regime (`n200`), `cs_sel` cuts `Transformer` Regret `9.23 → 1.91` (`box` `3.15`) and violations `15.7% → 6.3%` (`box` `11.0%`).
 
 ### 9.13 Failure scoring and reporting (D-35) — analysis only
@@ -451,9 +451,23 @@ re-running. What to expect:
 - Read TORAX planning from `Median`, `Fail` and `Constr.`; the mean is still dominated by the ~5 % of plans that
   do not complete.
 
-## 10. Live Slurm Job Tracker (Last updated: 2026-12-14 09:50 CST)
+#### Completed D-35 Full Analysis (`2026-12-14`, commit `4045e9d`)
+- Synced `/projects/bgeh/sroy6/ICWM` cleanly to `4045e9d` (`dirty: false`), ran `pytest -q tests/test_pipeline.py` on Delta (`25256971`: **17/17 passed** in 62.73s), and re-ran full `icwm analyze` across all 11 configs without `--allow-partial` (`results/manifest.json` `25.69 MB`, `smoke: false`, `provenance.git = 4045e9d`, `dirty: false`).
+- **Reactor (`reactor/main`):** All existing metrics unchanged; `Fail = 0` everywhere (`Constr. = Viol.`); `cs_sel` has `Median = 0.0144`, `Viol. = Constr. = 0.97%` (`Selected = 1.00`).
+- **TORAX main (`torax/main`, 9/9 models):**
+  - `tab_planning.tex`: Neural `Median` regret is `0.0131–0.0376` (`Linear` `2.56`), `Fail` is `4.6%–6.2%` (`Linear` `8.4%`), mean `Regret` is `5.07–10.9` (`Linear` `41.1`), `Opt` and `Bias` unchanged.
+  - `tab_fix.tex`:
+    - `No pessimism`: Regret `11.7` `[4.03, 23.7]`, `Median = 0.0229`, `Viol. = 9.5%` (`Constr. = 3.9%`, `Fail = 5.6%`).
+    - `Training action box`: Regret `9.22` `[2.65, 19.5]`, `Median = 0.0186`, `Viol. = 7.8%` (`Constr. = 3.2%`, `Fail = 4.6%`).
+    - `Certified selection (margin × box)` (`cs_sel`): Regret `7.17` `[2.64, 14.6]` (`Recovered = +39%` `[+12%, +58%]`), `Median = 0.0193`, `Viol. = 5.7%` (`Constr. = 0.89%` `[0.24%, 1.8%]`, `Fail = 4.8%`), `Selected = 0.89` (`9/9` models).
+    - `Planner-in-the-loop tube (disagreement)` (`cp_ens_ltt`): Regret `7.71` `[4.12, 12.9]`, `Median = 0.351`, `Viol. = 5.7%` (`Constr. = 3.2%`, `Fail = 2.5%`), `Coverage = 0.97`, `Cert. = 0.98` (`8/9` models).
+    - `MOPO`: Regret `9.04` `[2.97, 18.2]`, `Median = 0.0208`, `Viol. = 6.3%` (`Constr. = 2.5%`, `Fail = 3.8%`, `9/9` models).
+  - `tab_rank.tex`: `forecast vs plan_regret` $\tau = 0.44$ `[-0.28, 0.67]` ($\rho = 0.55$); `forecast vs plan_viol` $\tau = 0.17$ `[-0.17, 0.59]` ($\rho = 0.28$).
+- **Agreement with `sweeps/torax_planner_budget` (`c2f`, 3 seeds):** `torax/main` and `c2f` now agree closely on shared models (e.g., `MLP` Regret `7.17` / Median `0.0158` / Fail `6.2%` vs. `7.07` / `0.0163` / `6.3%`; `PE-MLP` `10.9` / `0.0154` vs. `10.5` / `0.0154`; `Transformer` `5.07` / `0.0181` vs. `3.99` / `0.0183`; `Linear` `41.1` / `2.56` vs. `38.3` / `2.57`), and `cs_sel` achieves `Constr. = 0.00` across all 4 neural models in `c2f` (`Certified = 1.00`).
 
-**Status: ALL 11 CONFIGS 100% COMPLETE!** Zero jobs remaining in Slurm on Delta or DeltaAI; full non-partial `icwm analyze` completed and pushed (`results/manifest.json` `25.41 MB`, `smoke: false`, `provenance.git = bb06cbe`, `dirty: false`).
+## 10. Live Slurm Job Tracker (Last updated: 2026-12-14 10:35 CST)
+
+**Status: ALL 11 CONFIGS 100% COMPLETE!** Zero jobs remaining in Slurm on Delta or DeltaAI; full non-partial `icwm analyze` re-run under D-35 (`4045e9d`) and pushed (`results/manifest.json` `25.69 MB`, `smoke: false`, `provenance.git = 4045e9d`, `dirty: false`).
 
 ### `torax_v2` Verification Summary (End-to-end verified `gen` → `tasks` → `oracle` → `train` → `eval` → `plan`)
 - **`torax_v2` dataset:** `200/200` shards, **5,000 trajectories**, **18,334 branches**, 157 retries (3.14%), 0 dropped, `profiles=['T_e', 'T_i', 'iota', 'n_e']`. `tasks` (`1/1`) and `oracle` (`4/4`) complete.
@@ -482,4 +496,4 @@ re-running. What to expect:
 | `sweeps/torax_planner_budget` (**`v2`**) | All stages (`plan 105/105`, 7-variant grid) | Delta + DeltaAI | `3727795` | **105/105** plan units | **100% DONE** |
 
 ### Status
-All 11 configs are 100% complete across every stage, and the final full `icwm analyze` (without `--allow-partial`) has been run from clean `bb06cbe` and pushed to `origin/main`.
+All 11 configs are 100% complete across every stage, and the full `icwm analyze` (without `--allow-partial`) has been re-run under D-35 from clean `4045e9d` and pushed to `origin/main`.
