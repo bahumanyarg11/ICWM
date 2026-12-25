@@ -2,7 +2,7 @@
 
 Target venue: **ICWM 2027** (International Conference on World Models, [icwm.cc](https://icwm.cc/))  
 Submission deadline: **8 January 2027 (AoE)** (moved from 22 December 2026; read on icwm.cc on 9 Dec 2026) — 9 pages max (references & appendices excluded), single-blind, public immediately on OpenReview.  
-Branch: `main` (Draft PR #1).
+Branch: `main`.
 
 ---
 

@@ -11,3 +11,4 @@ dist/
 *.err
 .venv/
 venv/
+.DS_Store
